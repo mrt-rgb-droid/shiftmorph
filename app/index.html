@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="tr" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ShiftMorph</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+    <script type="module" src="/src/main.ts" defer></script>
+  </head>
+  <body>
+    <div class="app-frame">
+      <!-- ÜST BAR -->
+      <header class="topbar">
+        <div class="brand">
+          <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+            <rect x="3" y="5" width="13" height="17" rx="2.5" fill="none" stroke="currentColor" stroke-width="2" opacity="0.45"/>
+            <rect x="11" y="9" width="16" height="18" rx="2.5" fill="currentColor"/>
+            <path d="M15 18h8m-3-3 3 3-3 3" fill="none" stroke="var(--bg)" stroke-width="2" stroke-linecap="square"/>
+            <rect x="5.5" y="7.5" width="3" height="3" rx="0.7" fill="var(--signal)"/>
+          </svg>
+          <span class="brand-name">ShiftMorph</span>
+          <span class="status-pill">
+            <span class="status-dot"></span>
+            Çevrimdışı
+          </span>
+        </div>
+
+        <div class="topbar-right">
+          <span id="env-badge" class="env-label">Önizleme</span>
+          <button id="theme-toggle" class="icon-toggle" title="Tema değiştir" aria-label="Tema değiştir">
+            <svg id="theme-icon" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6">
+              <circle cx="10" cy="10" r="3.5"/>
+              <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- SEKMELER -->
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="convert" role="tab">Dönüştür</button>
+        <button class="tab" data-tab="history" role="tab">Geçmiş</button>
+        <button class="tab" data-tab="packages" role="tab">Paketler</button>
+        <button class="tab" data-tab="settings" role="tab">Ayarlar</button>
+      </nav>
+
+      <!-- 1. DÖNÜŞTÜR PANELİ -->
+      <main id="panel-convert" class="panel active">
+        <section class="dropzone" id="dropzone">
+          <div class="drop-symbol" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6">
+              <path d="M12 15V4m0 0L8 8m4-4 4 4" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <h1>Dosyaları bırak veya hızlı menüyü tetikle</h1>
+          <p class="subtitle">
+            Sunucu yok, ağ izni yok. İşlemler yerel Rust çekirdeğinde milisaniyeler içinde tamamlanır.
+          </p>
+
+          <div class="action-row">
+            <button id="sim-win-btn" class="btn btn-primary">
+              <span>Shift + Sağ Tık Menüsü</span>
+              <kbd>Win</kbd>
+            </button>
+            <button id="sim-android-btn" class="btn btn-secondary">
+              <span>Paylaş Alt Paneli</span>
+              <kbd>Android</kbd>
+            </button>
+          </div>
+        </section>
+
+        <!-- ÖRNEK DOSYA SEÇİCİ -->
+        <section class="section-block">
+          <div class="section-head">
+            <h2>Bağlam Test Dosyası</h2>
+            <span class="hint">Seçili dosyaya göre hedefler otomatik filtrelenir</span>
+          </div>
+          <div class="file-grid">
+            <button class="file-pill active" data-file="fatura_2026.webp">
+              <span class="ext-tag">WEBP</span>
+              <span class="file-name">fatura_2026.webp</span>
+            </button>
+            <button class="file-pill" data-file="logo_seffaf.png">
+              <span class="ext-tag">PNG</span>
+              <span class="file-name">logo_seffaf.png</span>
+            </button>
+            <button class="file-pill" data-file="rapor_taslak.pdf">
+              <span class="ext-tag">PDF</span>
+              <span class="file-name">rapor_taslak.pdf</span>
+            </button>
+            <button class="file-pill" data-file="kimlik_on.heic">
+              <span class="ext-tag">HEIC</span>
+              <span class="file-name">kimlik_on.heic</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- SON İŞLEMLER -->
+        <section class="section-block">
+          <div class="section-head">
+            <h2>Son İşlemler</h2>
+            <button id="clear-history" class="text-btn hidden">Temizle</button>
+          </div>
+          <ul id="recent-list" class="log-list">
+            <li class="log-empty">Henüz dönüşüm kaydı yok. Yukarıdan bir dosya seçip hızlı menüyü aç.</li>
+          </ul>
+        </section>
+      </main>
+
+      <!-- 2. GEÇMİŞ PANELİ -->
+      <main id="panel-history" class="panel">
+        <section class="section-block">
+          <div class="section-head">
+            <h2>İşlem Günlüğü</h2>
+            <span class="hint">Sadece yerel oturumda tutulur</span>
+          </div>
+          <ul id="history-list" class="log-list">
+            <li class="log-empty">Kayıt bulunmuyor.</li>
+          </ul>
+        </section>
+      </main>
+
+      <!-- 3. PAKETLER PANELİ -->
+      <main id="panel-packages" class="panel">
+        <section class="section-block">
+          <div class="section-head">
+            <h2>Dahili Motorlar</h2>
+            <span class="hint">Çekirdek paketle hazır</span>
+          </div>
+          <div class="spec-row">
+            <div>
+              <div class="spec-title">Saf Rust Görsel Çekirdeği</div>
+              <div class="spec-desc">PNG, JPG, WEBP, ICO, BMP, TIFF • Piksel bomba koruması • Beyaz arka plan</div>
+            </div>
+            <span class="state-badge active">Aktif</span>
+          </div>
+        </section>
+
+        <section class="section-block">
+          <div class="section-head">
+            <h2>İsteğe Bağlı Çevrimdışı Paketler</h2>
+            <span class="hint">SHA-256 doğrulamalı modüller</span>
+          </div>
+          <div class="spec-row">
+            <div>
+              <div class="spec-title">Ofis Paketi</div>
+              <div class="spec-desc">DOCX, XLSX, PPTX $\rightarrow$ PDF (Metrik uyumlu açık fontlarla)</div>
+            </div>
+            <span class="state-badge">Faz 4</span>
+          </div>
+          <div class="spec-row">
+            <div>
+              <div class="spec-title">Akıllı OCR</div>
+              <div class="spec-desc">Taranmış PDF belgelerinden düzenlenebilir metin çıkarma</div>
+            </div>
+            <span class="state-badge">Faz 4</span>
+          </div>
+          <div class="spec-row">
+            <div>
+              <div class="spec-title">AI Düzen &amp; Tablo</div>
+              <div class="spec-desc">Karmaşık PDF tablolarından yerel ONNX ile temiz XLSX/DOCX</div>
+            </div>
+            <span class="state-badge">Faz 4</span>
+          </div>
+        </section>
+      </main>
+
+      <!-- 4. AYARLAR PANELİ -->
+      <main id="panel-settings" class="panel">
+        <section class="section-block">
+          <div class="section-head">
+            <h2>Sistem Entegrasyonu</h2>
+            <span class="hint">Yönetici (UAC) izni gerektirmez</span>
+          </div>
+          <label class="setting-row">
+            <div>
+              <div class="spec-title">Sadece Shift + Sağ Tık ile göster</div>
+              <div class="spec-desc">Windows normal sağ tık menüsünü temiz tutar (HKCU kayıt defteri).</div>
+            </div>
+            <input type="checkbox" id="opt-shift" class="switch" checked />
+          </label>
+          <label class="setting-row">
+            <div>
+              <div class="spec-title">Sistem tepsisinde hazır bekle</div>
+              <div class="spec-desc">0.1 sn altı açılış için arka planda sessiz pencere (~6 MB RAM).</div>
+            </div>
+            <input type="checkbox" id="opt-tray" class="switch" checked />
+          </label>
+        </section>
+
+        <section class="section-block">
+          <div class="section-head">
+            <h2>Gizlilik Varsayılanları</h2>
+            <span class="hint">Her dönüşümde otomatik uygulanır</span>
+          </div>
+          <label class="setting-row">
+            <div>
+              <div class="spec-title">Konum (GPS/EXIF) ve yazar bilgisini sil</div>
+              <div class="spec-desc">Görsel ve PDF çıktılarından cihaz ile konum meta verilerini kazır.</div>
+            </div>
+            <input type="checkbox" id="opt-exif" class="switch" checked />
+          </label>
+          <label class="setting-row">
+            <div>
+              <div class="spec-title">Dosya çakışma koruması</div>
+              <div class="spec-desc">Mevcut dosyanın üzerine yazmaz, otomatik olarak (1) ekler.</div>
+            </div>
+            <input type="checkbox" id="opt-safe" class="switch" checked />
+          </label>
+        </section>
+      </main>
+    </div>
+
+    <!-- WINDOWS AKILLI YÜZER MENÜ / ANDROID BOTTOM SHEET -->
+    <div id="overlay" class="overlay hidden" role="dialog" aria-modal="true">
+      <div id="quick-menu" class="quick-menu">
+        <div class="sheet-handle" aria-hidden="true"></div>
+
+        <div class="qm-head">
+          <div>
+            <span id="qm-mode" class="qm-mode">SHIFT + SAĞ TIK</span>
+            <h3 id="qm-filename" class="qm-file">fatura_2026.webp</h3>
+          </div>
+          <button id="qm-close" class="icon-toggle" aria-label="Kapat">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M4 4l8 8M12 4l-8 8" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+
+        <div id="qm-targets" class="qm-targets"></div>
+
+        <div class="qm-footer">
+          <span id="qm-status" class="qm-status">Hedef formatı seçin</span>
+          <span class="qm-keys"><kbd>1–6</kbd> seç · <kbd>ESC</kbd> kapat</span>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>
