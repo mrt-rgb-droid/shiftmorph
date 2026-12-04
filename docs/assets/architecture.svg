@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 340" width="1100" height="340">
+  <rect width="1100" height="340" rx="12" fill="#0f1115" stroke="#262b33" stroke-width="1.5"/>
+
+  <text x="36" y="42" fill="#9ca3af" font-family="ui-monospace, monospace" font-size="12" letter-spacing="1.5">SHIFTMORPH ARCHITECTURE · ZERO-NETWORK CORE</text>
+
+  <!-- Sol Sütun: Tetikleyiciler -->
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+    <rect x="36" y="70" width="260" height="68" rx="8" fill="#161a20" stroke="#2d333d"/>
+    <text x="54" y="98" fill="#f3f4f6" font-size="15" font-weight="600">Windows Masaüstü</text>
+    <text x="54" y="120" fill="#8b929e" font-size="12">Shift + Sağ Tık · System Tray (&lt;0.1s)</text>
+
+    <rect x="36" y="154" width="260" height="68" rx="8" fill="#161a20" stroke="#2d333d"/>
+    <text x="54" y="182" fill="#f3f4f6" font-size="15" font-weight="600">Android Mobil</text>
+    <text x="54" y="204" fill="#8b929e" font-size="12">Paylaş → Alt Panel (Bottom Sheet)</text>
+
+    <rect x="36" y="238" width="260" height="68" rx="8" fill="#161a20" stroke="#2d333d"/>
+    <text x="54" y="266" fill="#f3f4f6" font-size="15" font-weight="600">Tarayıcı Eklentisi</text>
+    <text x="54" y="288" fill="#8b929e" font-size="12">Sağ Tıkla Dönüştür &amp; İndir (MV3)</text>
+  </g>
+
+  <!-- Bağlantı Okları -->
+  <g stroke="#4b5563" stroke-width="1.8" fill="none">
+    <path d="M296 104 L390 154"/>
+    <path d="M296 188 L390 188"/>
+    <path d="M296 272 L390 222"/>
+    <path d="M710 188 L792 188"/>
+  </g>
+
+  <!-- Orta Sütun: Saf Rust Çekirdek -->
+  <rect x="390" y="78" width="320" height="220" rx="10" fill="#14181f" stroke="#e5e7eb" stroke-width="1.5"/>
+  <text x="414" y="110" fill="#ffffff" font-family="ui-monospace, monospace" font-size="15" font-weight="700">shiftmorph-core (Rust)</text>
+  <text x="414" y="132" fill="#9ca3af" font-family="-apple-system, sans-serif" font-size="12">Ağ kütüphanesi içermez · RAM &amp; Bomba Limitli</text>
+  <line x1="414" y1="148" x2="686" y2="148" stroke="#272d37"/>
+  <g font-family="ui-monospace, monospace" font-size="12" fill="#d1d5db">
+    <text x="414" y="176">• Görsel: EXIF Düzelt + Kazı + Preset</text>
+    <text x="414" y="202">• PDF: Birleştir, Böl, Metin, Temizle</text>
+    <text x="414" y="228">• Tablo: XLSX / CSV (UTF-8 BOM) / JSON</text>
+    <text x="414" y="254">• Koruma: Çakışma Önleme &amp; Geri Al</text>
+    <text x="414" y="280">• Köprü: IPC &amp; Native Messaging (stdio)</text>
+  </g>
+
+  <!-- Sağ Sütun: Çıktı -->
+  <rect x="792" y="112" width="272" height="152" rx="10" fill="#161a20" stroke="#2d333d"/>
+  <text x="814" y="144" fill="#f3f4f6" font-family="-apple-system, sans-serif" font-size="15" font-weight="600">Temiz Yerel Çıktı</text>
+  <g font-family="ui-monospace, monospace" font-size="12" fill="#9ca3af">
+    <text x="814" y="174">✓ Kaynak klasöre kayıt</text>
+    <text x="814" y="198">✓ rapor (1).pdf koruması</text>
+    <text x="814" y="222">✓ GPS / Yazar kazınmış</text>
+    <text x="814" y="246">✓ Tek tık Geri Al (Sil)</text>
+  </g>
+</svg>

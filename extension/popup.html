@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <title>ShiftMorph</title>
+  <style>
+    :root {
+      --bg: #0f1114;
+      --surface: #171a1f;
+      --border: #272b33;
+      --text: #f3f4f6;
+      --muted: #8b929e;
+      --accent: #ffffff;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 300px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      padding: 14px;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 12px;
+    }
+    .brand { font-size: 13px; font-weight: 600; letter-spacing: 0.03em; }
+    .badge {
+      font-family: ui-monospace, monospace;
+      font-size: 10px;
+      padding: 2px 6px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--muted);
+    }
+    .label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin: 10px 0 6px;
+    }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+    button {
+      background: var(--surface);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 6px 4px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    button.active {
+      border-color: var(--accent);
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.09);
+      font-weight: 600;
+    }
+    .toggle {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+    }
+    .hint {
+      margin-top: 10px;
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <span class="brand">SHIFTMORPH</span>
+    <span class="badge">OFFLINE</span>
+  </div>
+
+  <div class="label">Kalite Profili</div>
+  <div class="grid-4" id="quality-group">
+    <button data-q="95">Arşiv<br>95</button>
+    <button data-q="85">Dengeli<br>85</button>
+    <button data-q="75">Web<br>75</button>
+    <button data-q="60">Hafif<br>60</button>
+  </div>
+
+  <div class="label">Hedef Boyut</div>
+  <div class="grid-3" id="size-group">
+    <button data-kb="0">Limit Yok</button>
+    <button data-kb="200">200 KB</button>
+    <button data-kb="500">500 KB</button>
+    <button data-kb="1024">1 MB</button>
+    <button data-kb="2048">2 MB</button>
+    <button data-kb="5120">5 MB</button>
+  </div>
+
+  <label class="toggle">
+    <span>EXIF / GPS bilgisini kazı</span>
+    <input type="checkbox" id="strip-meta" checked />
+  </label>
+
+  <p class="hint">Herhangi bir görsele veya dosya linkine sağ tıklayıp hedef formatı seçin.</p>
+  <script src="popup.js"></script>
+</body>
+</html>

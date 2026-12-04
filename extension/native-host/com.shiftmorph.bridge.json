@@ -1,0 +1,9 @@
+{
+  "name": "com.shiftmorph.bridge",
+  "description": "ShiftMorph Yerel Çevrimdışı Dönüştürme Köprüsü",
+  "path": "shiftmorph-cli.exe",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://REPLACE_WITH_EXTENSION_ID/"
+  ]
+}

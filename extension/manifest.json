@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "ShiftMorph — Sağ Tık Dönüştürerek İndir",
+  "short_name": "ShiftMorph",
+  "version": "0.2.0",
+  "description": "Görsel ve belge bağlantılarına sağ tıklayarak %100 çevrimdışı biçimde doğrudan hedef formatta indirin.",
+  "permissions": [
+    "contextMenus",
+    "downloads",
+    "nativeMessaging",
+    "notifications",
+    "storage",
+    "offscreen"
+  ],
+  "host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "ShiftMorph Ayarları"
+  }
+}
