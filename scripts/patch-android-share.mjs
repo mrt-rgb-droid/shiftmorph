@@ -3,46 +3,29 @@ import path from "node:path";
 
 const androidMain = path.resolve("app/src-tauri/gen/android/app/src/main");
 const manifestPath = path.join(androidMain, "AndroidManifest.xml");
-const valuesDir = path.join(androidMain, "res/values");
-const stylesPath = path.join(valuesDir, "styles_shiftmorph.xml");
-const javaPkgDir = path.join(androidMain, "java/com/shiftmorph/app");
-const mainActivityPath = path.join(javaPkgDir, "MainActivity.kt");
-const shareActivityPath = path.join(javaPkgDir, "ShareActivity.kt");
+const mainActivityPath = path.join(
+  androidMain,
+  "java/com/shiftmorph/app/MainActivity.kt"
+);
 
 if (!fs.existsSync(manifestPath)) {
   console.error("AndroidManifest.xml bulunamadı:", manifestPath);
   process.exit(1);
 }
 
-// 1. Şeffaf Alt Panel (Bottom Sheet) teması
-fs.mkdirSync(valuesDir, { recursive: true });
-const translucentThemeXml = `<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <style name="Theme.ShiftMorph.Translucent" parent="Theme.AppCompat.DayNight.NoActionBar">
-        <item name="android:windowIsTranslucent">true</item>
-        <item name="android:windowBackground">@android:color/transparent</item>
-        <item name="android:windowContentOverlay">@null</item>
-        <item name="android:backgroundDimEnabled">true</item>
-        <item name="android:backgroundDimAmount">0.55</item>
-        <item name="android:windowNoTitle">true</item>
-    </style>
-</resources>
-`;
-fs.writeFileSync(stylesPath, translucentThemeXml, "utf8");
-console.log("1/3 styles_shiftmorph.xml (şeffaf alt panel teması) oluşturuldu.");
-
-// 2. AndroidManifest.xml -> Ayrı ShareActivity (uygulamayı tam ekran açmadan alt panel açar)
+// 1. AndroidManifest.xml -> singleTask + Paylaş (SEND & SEND_MULTIPLE) Intent Filtreleri
 let xml = fs.readFileSync(manifestPath, "utf8");
-if (!xml.includes(".ShareActivity")) {
-  const shareActivityXml = `
-        <!-- ShiftMorph: Şeffaf Android Paylaş Alt Paneli -->
-        <activity
-            android:name=".ShareActivity"
-            android:exported="true"
-            android:excludeFromRecents="true"
-            android:launchMode="singleTask"
-            android:theme="@style/Theme.ShiftMorph.Translucent"
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode">
+
+if (!xml.includes('android:launchMode=')) {
+  xml = xml.replace(
+    "<activity",
+    '<activity android:launchMode="singleTask"'
+  );
+}
+
+if (!xml.includes("android.intent.action.SEND")) {
+  const shareFilters = `
+            <!-- ShiftMorph: Android Paylaş (Tekli & Çoklu Dosya) -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -88,25 +71,24 @@ if (!xml.includes(".ShareActivity")) {
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="application/pdf" />
             </intent-filter>
-        </activity>
-    </application>`;
+        </activity>`;
 
-  if (!xml.includes("</application>")) {
-    console.error("</application> etiketi bulunamadı.");
+  if (!xml.includes("</activity>")) {
+    console.error("</activity> etiketi bulunamadı.");
     process.exit(1);
   }
-  xml = xml.replace("</application>", shareActivityXml);
-  fs.writeFileSync(manifestPath, xml, "utf8");
-  console.log("2/3 AndroidManifest.xml içine ShareActivity eklendi.");
+  xml = xml.replace("</activity>", shareFilters);
 }
 
-// 3. MainActivity.kt + ShareActivity.kt -> Güçlü JS Köprüsü (Share + MediaStore Kaydet + SAF Yer Seç + Aç/Paylaş)
+fs.writeFileSync(manifestPath, xml, "utf8");
+console.log("1/2 AndroidManifest.xml (singleTask + Paylaş filtreleri) güncellendi.");
+
+// 2. MainActivity.kt -> Güvenli Share + MediaStore Kaydet + SAF Yer Seç + Aç/Paylaş Köprüsü
 const mainActivityKt = `package com.shiftmorph.app
 
 import android.app.Activity
 import android.content.ContentValues
 import android.content.Intent
-import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -121,11 +103,11 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 
-open class MainActivity : TauriActivity() {
-  open val shareSheetOnly: Boolean = false
-
+class MainActivity : TauriActivity() {
   private val pendingShares = mutableListOf<JSONObject>()
   private var webViewRef: WebView? = null
+  @Volatile
+  private var launchedFromShare: Boolean = false
 
   // SAF (Yer Seç / Farklı Kaydet) için bekleyen veri
   private var pendingPickerBytes: ByteArray? = null
@@ -144,19 +126,18 @@ open class MainActivity : TauriActivity() {
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
-    extractShareIntent(intent)
-    notifyWebViewShare()
+    if (extractShareIntent(intent)) {
+      notifyWebViewShare()
+    }
   }
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
     webViewRef = webView
-    if (shareSheetOnly) {
-      webView.setBackgroundColor(Color.TRANSPARENT)
-    }
     webView.addJavascriptInterface(ShiftMorphBridge(), "ShiftMorphAndroid")
     if (pendingShares.isNotEmpty()) {
-      webView.postDelayed({ notifyWebViewShare() }, 400)
+      webView.postDelayed({ notifyWebViewShare() }, 450)
+      webView.postDelayed({ notifyWebViewShare() }, 1200)
     }
   }
 
@@ -168,10 +149,13 @@ open class MainActivity : TauriActivity() {
   }
 
   @Suppress("DEPRECATION")
-  private fun extractShareIntent(intent: Intent?) {
-    if (intent == null) return
-    val action = intent.action ?: return
-    if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return
+  private fun extractShareIntent(intent: Intent?): Boolean {
+    if (intent == null) return false
+    val action = intent.action ?: return false
+    if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) {
+      launchedFromShare = false
+      return false
+    }
 
     val uris = linkedSetOf<Uri>()
 
@@ -191,7 +175,6 @@ open class MainActivity : TauriActivity() {
       if (list != null) uris.addAll(list)
     }
 
-    // WhatsApp / Galeri / Dosyalar bazen URI'yi clipData ile gönderir
     val clip = intent.clipData
     if (clip != null) {
       for (i in 0 until clip.itemCount) {
@@ -200,18 +183,19 @@ open class MainActivity : TauriActivity() {
       }
     }
 
-    if (uris.isEmpty()) return
+    if (uris.isEmpty()) return false
 
     val sharedDir = File(cacheDir, "shiftmorph_shared")
     sharedDir.mkdirs()
 
-    val maxBytes = 64 * 1024 * 1024 // 64 MB güvenlik sınırı
+    val maxBytes = 64 * 1024 * 1024
+    var addedAny = false
     synchronized(pendingShares) {
       for (uri in uris.take(15)) {
         try {
           val mime = contentResolver.getType(uri) ?: "application/octet-stream"
           val rawName = queryFileName(uri) ?: "shared_file"
-          val safeName = rawName.replace(Regex("[^a-zA-Z0-9._\\-ğüşöçıİĞÜŞÖÇ ]"), "_")
+          val safeName = rawName.replace(Regex("[^a-zA-Z0-9._\\- ]"), "_")
           val outFile = File(sharedDir, "\${System.currentTimeMillis()}_\$safeName")
 
           val copied = contentResolver.openInputStream(uri)?.use { input ->
@@ -230,12 +214,18 @@ open class MainActivity : TauriActivity() {
             obj.put("mime", mime)
             obj.put("path", outFile.absolutePath)
             pendingShares.add(obj)
+            addedAny = true
           }
         } catch (_: Exception) {
           // Okunamayan URI atlanır
         }
       }
     }
+
+    if (addedAny) {
+      launchedFromShare = true
+    }
+    return addedAny
   }
 
   private fun queryFileName(uri: Uri): String? {
@@ -295,11 +285,17 @@ open class MainActivity : TauriActivity() {
 
   inner class ShiftMorphBridge {
     @JavascriptInterface
-    fun isShareMode(): Boolean = shareSheetOnly
+    fun isShareMode(): Boolean = launchedFromShare
+
+    @JavascriptInterface
+    fun exitShareMode() {
+      launchedFromShare = false
+    }
 
     @JavascriptInterface
     fun finishShare() {
-      runOnUiThread { finish() }
+      launchedFromShare = false
+      runOnUiThread { moveTaskToBack(true) }
     }
 
     @JavascriptInterface
@@ -418,18 +414,10 @@ open class MainActivity : TauriActivity() {
 }
 `;
 
-const shareActivityKt = `package com.shiftmorph.app
-
-class ShareActivity : MainActivity() {
-  override val shareSheetOnly: Boolean = true
-}
-`;
-
 if (!fs.existsSync(mainActivityPath)) {
   console.error("MainActivity.kt bulunamadı:", mainActivityPath);
   process.exit(1);
 }
 
 fs.writeFileSync(mainActivityPath, mainActivityKt, "utf8");
-fs.writeFileSync(shareActivityPath, shareActivityKt, "utf8");
-console.log("3/3 MainActivity.kt ve ShareActivity.kt başarıyla yazıldı!");
+console.log("2/2 MainActivity.kt (Paylaş + MediaStore + SAF + Aç/Paylaş köprüsü) yazıldı!");

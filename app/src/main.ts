@@ -58,6 +58,7 @@ interface SharedAndroidFileRef {
 
 interface ShiftMorphAndroidBridge {
   isShareMode(): boolean;
+  exitShareMode(): void;
   finishShare(): void;
   consumePendingShares(): string;
   saveToDownloads(fileName: string, mimeType: string, base64Data: string): string;
@@ -137,7 +138,7 @@ const ALL_SIZE_PRESETS: SizeOption[] = [
 
 const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 const androidBridge = typeof window !== "undefined" ? window.ShiftMorphAndroid : undefined;
-const isShareSheetOnly = Boolean(androidBridge?.isShareMode?.());
+let isShareSheetOnly = Boolean(androidBridge?.isShareMode?.());
 
 let currentPlatform = /android/i.test(navigator.userAgent) ? "android" : "windows";
 document.documentElement.setAttribute("data-platform", currentPlatform);
@@ -656,7 +657,15 @@ function renderQuickMenuResultActions() {
     ${androidBridge ? `<button type="button" class="btn btn-secondary btn-sm" id="qm-pick-btn">Yer Seç</button>` : ""}
     ${isSaved ? `<button type="button" class="btn btn-secondary btn-sm" id="qm-open-btn">Aç</button>` : ""}
     ${isSaved && androidBridge ? `<button type="button" class="btn btn-secondary btn-sm" id="qm-share-btn">Paylaş</button>` : ""}
+    ${isShareSheetOnly ? `<button type="button" class="btn btn-ghost btn-sm" id="qm-full-btn">Tam Önizleme</button>` : ""}
   `;
+
+  document.getElementById("qm-full-btn")?.addEventListener("click", () => {
+    isShareSheetOnly = false;
+    document.body.classList.remove("share-sheet-only");
+    androidBridge?.exitShareMode();
+    overlay.classList.add("hidden");
+  });
 
   document.getElementById("qm-save-btn")?.addEventListener("click", () => savePendingResult(r, false));
   document.getElementById("qm-pick-btn")?.addEventListener("click", () => savePendingResult(r, true));
@@ -1239,6 +1248,8 @@ function closeQuickMenu() {
   qmResultActions.classList.add("hidden");
   activeTargets = [];
   if (isShareSheetOnly && androidBridge) {
+    isShareSheetOnly = false;
+    document.body.classList.remove("share-sheet-only");
     androidBridge.finishShare();
   }
 }
@@ -1378,9 +1389,9 @@ async function consumeAndroidSharedFiles() {
 
     if (incoming.length > 0) {
       selectedFiles = incoming;
-      if (!isShareSheetOnly) {
-        renderSelectedWorkspace();
-      }
+      isShareSheetOnly = Boolean(androidBridge.isShareMode?.());
+      document.body.classList.toggle("share-sheet-only", isShareSheetOnly);
+      renderSelectedWorkspace();
       await openQuickMenu("android", incoming[0].name);
     }
   } catch (err) {

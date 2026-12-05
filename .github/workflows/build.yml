@@ -91,12 +91,16 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
         run: |
-          if [ -z "$KEYSTORE_B64" ]; then
-            echo "::error::ANDROID_KEYSTORE_B64 secret eksik! GitHub Settings -> Secrets -> Actions altina ekleyin."
-            exit 1
-          fi
           BUILD_TOOLS="$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)"
-          echo "$KEYSTORE_B64" | base64 --decode > /tmp/release.keystore
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > /tmp/release.keystore
+          else
+            echo "::warning::ANDROID_KEYSTORE_B64 secret tanimli degil; gecici release anahtari ile imzalaniyor. Kalici guncellemeler icin GitHub Secrets ekleyin."
+            KEY_ALIAS="shiftmorph"
+            KEYSTORE_PASS="shiftmorph-temp-key"
+            KEY_PASS="shiftmorph-temp-key"
+            keytool -genkey -v -keystore /tmp/release.keystore -alias "$KEY_ALIAS"               -keyalg RSA -keysize 2048 -validity 3650               -storepass "$KEYSTORE_PASS" -keypass "$KEY_PASS"               -dname "CN=ShiftMorph, O=ShiftMorph, C=TR"
+          fi
           UNSIGNED_APK="$(find app/src-tauri/gen/android/app/build/outputs/apk -name '*-unsigned.apk' | head -n 1)"
           "$BUILD_TOOLS/zipalign" -v -p 4 "$UNSIGNED_APK" /tmp/aligned.apk
           "$BUILD_TOOLS/apksigner" sign \

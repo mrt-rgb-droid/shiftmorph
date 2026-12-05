@@ -372,6 +372,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_preview_data_rows_limit() {
+        let csv_data = "Ad;Soyad
+Ali;Yılmaz
+Ayşe;Demir
+Mehmet;Kaya
+".as_bytes();
+        let (total, rows) = preview_data_rows(csv_data, "csv", 2).unwrap();
+        assert_eq!(total, 4);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0], vec!["Ad", "Soyad"]);
+        assert_eq!(rows[1], vec!["Ali", "Yılmaz"]);
+    }
+
+    #[test]
     fn test_turkish_csv_to_xlsx_and_json_roundtrip() {
         // Türkçe Excel noktalı virgül ayırıcı + Türkçe karakterler
         let csv_in = "Ürün;Şehir;Tutar\nÖğrenci Defteri;İstanbul;145\nIşık Seti;İzmir;290\n";
