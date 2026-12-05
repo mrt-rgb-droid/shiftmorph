@@ -121,13 +121,11 @@ class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     extractShareIntent(intent)
-  }
-
-  override fun onNewIntent(intent: Intent) {
-    super.onNewIntent(intent)
-    setIntent(intent)
-    if (extractShareIntent(intent)) {
-      notifyWebViewShare()
+    addOnNewIntentListener { newIntent ->
+      setIntent(newIntent)
+      if (extractShareIntent(newIntent)) {
+        notifyWebViewShare()
+      }
     }
   }
 
@@ -195,7 +193,7 @@ class MainActivity : TauriActivity() {
         try {
           val mime = contentResolver.getType(uri) ?: "application/octet-stream"
           val rawName = queryFileName(uri) ?: "shared_file"
-          val safeName = rawName.replace(Regex("[^a-zA-Z0-9._\\- ]"), "_")
+          val safeName = rawName.replace(Regex("[^a-zA-Z0-9._ -]"), "_")
           val outFile = File(sharedDir, "\${System.currentTimeMillis()}_\$safeName")
 
           val copied = contentResolver.openInputStream(uri)?.use { input ->
