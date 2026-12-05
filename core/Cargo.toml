@@ -12,6 +12,7 @@ pdf = ["dep:lopdf"]
 
 [dependencies]
 thiserror = "2"
+serde = { version = "1", features = ["derive"] }
 image = { version = "0.25.8", default-features = false, features = [
     "png",
     "jpeg",

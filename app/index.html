@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="tr" data-theme="dark">
+<html lang="tr" dir="ltr" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>ShiftMorph</title>
     <link rel="stylesheet" href="/src/styles.css" />
     <script type="module" src="/src/main.ts" defer></script>
@@ -13,129 +13,214 @@
       <header class="topbar">
         <div class="brand">
           <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
-            <rect x="3" y="5" width="13" height="17" rx="2.5" fill="none" stroke="currentColor" stroke-width="2" opacity="0.45"/>
+            <rect x="3" y="5" width="13" height="17" rx="2.5" fill="none" stroke="currentColor" stroke-width="2" opacity="0.4"/>
             <rect x="11" y="9" width="16" height="18" rx="2.5" fill="currentColor"/>
             <path d="M15 18h8m-3-3 3 3-3 3" fill="none" stroke="var(--bg)" stroke-width="2" stroke-linecap="square"/>
             <rect x="5.5" y="7.5" width="3" height="3" rx="0.7" fill="var(--signal)"/>
           </svg>
-          <span class="brand-name">ShiftMorph</span>
+          <div class="brand-stack">
+            <span class="brand-name">ShiftMorph</span>
+            <span class="brand-version">v1.0</span>
+          </div>
           <span class="status-pill">
             <span class="status-dot"></span>
-            Çevrimdışı
+            <span data-i18n="offlineBadge">Çevrimdışı</span>
           </span>
         </div>
 
         <div class="topbar-right">
-          <span id="env-badge" class="env-label">PREVIEW</span>
-          <button id="theme-toggle" class="icon-toggle" title="Tema değiştir" aria-label="Tema değiştir">
-            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6">
-              <circle cx="10" cy="10" r="3.5"/>
+          <span id="env-badge" class="env-label">ENGINE</span>
+          <select id="lang-select" class="lang-select" aria-label="Language"></select>
+          <button id="theme-toggle" class="icon-toggle" data-i18n-title="themeToggleTitle" aria-label="Theme">
+            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6">
+              <circle cx="10" cy="10" r="3.4"/>
               <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4" stroke-linecap="round"/>
             </svg>
           </button>
         </div>
       </header>
 
-      <!-- SEKMELER -->
+      <!-- İLK KURULUM KARTI -->
+      <section id="onboarding-card" class="onboarding hidden" aria-label="Quick Setup">
+        <div class="onboarding-head">
+          <div>
+            <span class="eyebrow" data-i18n="onboardEyebrow">HIZLI KURULUM · 10 SANİYE</span>
+            <h2 data-i18n="onboardTitle">ShiftMorph'u çalışma düzenine göre ayarla</h2>
+          </div>
+          <button id="onboarding-skip" class="icon-toggle" aria-label="Close">
+            <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M4 4l8 8M12 4l-8 8" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="onboarding-grid">
+          <label class="onboard-item">
+            <input type="checkbox" id="onboard-shift" class="switch" checked />
+            <div>
+              <strong data-i18n="onboardShiftTitle">Sadece Shift + Sağ Tık</strong>
+              <span data-i18n="onboardShiftDesc">Windows sağ tık menünü kalabalıklaştırmaz (UAC gerekmez).</span>
+            </div>
+          </label>
+          <label class="onboard-item">
+            <input type="checkbox" id="onboard-exif" class="switch" checked />
+            <div>
+              <strong data-i18n="onboardExifTitle">EXIF / GPS &amp; Yazar Temizliği</strong>
+              <span data-i18n="onboardExifDesc">Fotoğraf konumu ve PDF yazar bilgisini otomatik kazır.</span>
+            </div>
+          </label>
+        </div>
+
+        <div class="onboarding-foot">
+          <span class="hint" data-i18n="onboardAndroidHint">Android'de Galeri veya Dosyalar → Paylaş menüsüne otomatik eklenir.</span>
+          <button id="onboarding-done" class="btn btn-primary btn-sm" data-i18n="onboardStartBtn">Tercihleri Kaydet &amp; Başla</button>
+        </div>
+      </section>
+
+      <!-- SEKMELER (Mobilde Alt Gezinme Çubuğu) -->
       <nav class="tabs" role="tablist">
-        <button class="tab active" data-tab="convert" role="tab">Dönüştür</button>
-        <button class="tab" data-tab="history" role="tab">Geçmiş</button>
-        <button class="tab" data-tab="packages" role="tab">Paketler</button>
-        <button class="tab" data-tab="settings" role="tab">Ayarlar</button>
+        <button class="tab active" data-tab="convert" role="tab">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M4 7h10m-3-3 3 3-3 3M16 13H6m3-3-3 3 3 3" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span data-i18n="tabConvert">Dönüştür</span>
+        </button>
+        <button class="tab" data-tab="history" role="tab">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6">
+            <circle cx="10" cy="10" r="7"/>
+            <path d="M10 6.5V10l2.5 1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span data-i18n="tabHistory">Geçmiş</span>
+        </button>
+        <button class="tab" data-tab="packages" role="tab">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M10 2.8 16.5 6.4v7.2L10 17.2 3.5 13.6V6.4L10 2.8Z" stroke-linejoin="round"/>
+            <path d="M3.5 6.4 10 10l6.5-3.6M10 10v7.2" stroke-linejoin="round"/>
+          </svg>
+          <span data-i18n="tabPackages">Paketler</span>
+        </button>
+        <button class="tab" data-tab="settings" role="tab">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6">
+            <circle cx="10" cy="10" r="2.6"/>
+            <path d="M10 3v1.8M10 15.2V17M3 10h1.8M15.2 10H17M5.1 5.1l1.2 1.2M13.7 13.7l1.2 1.2M14.9 5.1l-1.2 1.2M6.3 13.7l-1.2 1.2" stroke-linecap="round"/>
+          </svg>
+          <span data-i18n="tabSettings">Ayarlar</span>
+        </button>
       </nav>
 
       <!-- 1. DÖNÜŞTÜR PANELİ -->
       <main id="panel-convert" class="panel active">
-        <input
-          id="file-input"
-          type="file"
-          accept="image/*,.pdf,.csv,.xlsx,.json"
-          multiple
-          class="hidden"
-        />
+        <input id="file-input" type="file" accept="image/*,.pdf,.csv,.xlsx,.json" multiple class="hidden" />
 
         <section class="dropzone" id="dropzone">
           <div class="drop-symbol" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6">
               <path d="M12 15V4m0 0L8 8m4-4 4 4" stroke-linecap="round" stroke-linejoin="round"/>
               <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" stroke-linecap="round"/>
             </svg>
           </div>
-          <h1>Görsel, PDF veya Excel/CSV/JSON seç</h1>
-          <p class="subtitle">
-            Dosya türü otomatik tanınır. EXIF/yazar bilgisi temizlenir, Türkçe karakterler korunur.
+          <h1 data-i18n="dropTitle">Dosyaları bırak, seç veya panodan yapıştır</h1>
+          <p class="subtitle" data-i18n="dropSubtitle">
+            Görsel, PDF ve Excel/CSV/JSON otomatik tanınır. Tüm işlemler yerel Rust çekirdeğinde yapılır.
           </p>
 
           <div class="action-row">
             <button id="pick-file-btn" class="btn btn-primary">
-              <span>Dosya Seç</span>
+              <svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M9 3.5v11M3.5 9h11" stroke-linecap="round"/>
+              </svg>
+              <span data-i18n="btnPickFile">Dosya Seç</span>
             </button>
-            <button id="sim-win-btn" class="btn btn-secondary">
-              <span>Yüzer Menü</span>
+            <button id="paste-btn" class="btn btn-secondary">
+              <span data-i18n="btnPaste">Panodan Al</span>
+              <kbd>Ctrl+V</kbd>
+            </button>
+            <button id="sim-win-btn" class="btn btn-ghost">
+              <span data-i18n="btnWinMenu">Yüzer Menü</span>
               <kbd>Win</kbd>
             </button>
-            <button id="sim-android-btn" class="btn btn-secondary">
-              <span>Alt Panel</span>
+            <button id="sim-android-btn" class="btn btn-ghost">
+              <span data-i18n="btnAndroidSheet">Alt Panel</span>
               <kbd>Android</kbd>
             </button>
           </div>
         </section>
 
-        <!-- SEÇİLİ DOSYALAR & BAĞLAMA DUYARLI KONTROLLER -->
-        <section id="workspace-card" class="section-block hidden">
+        <!-- SEÇİLİ DOSYALAR & PRESET ÇALIŞMA ALANI -->
+        <section id="workspace-card" class="section-block workspace hidden">
+          <div class="progress-rail hidden" id="progress-rail">
+            <div class="progress-bar"></div>
+          </div>
+
           <div class="section-head">
-            <h2 id="selected-title">Seçili Dosyalar</h2>
-            <button id="clear-selected" class="text-btn">Seçimi Temizle</button>
+            <div class="head-left">
+              <h2 id="selected-title" data-i18n="selectedSingle">Seçili Dosya</h2>
+              <span id="category-pill" class="cat-pill">GÖRSEL</span>
+            </div>
+            <div class="head-actions">
+              <button id="add-more-btn" class="text-btn" data-i18n="btnAddMore">+ Ekle</button>
+              <button id="clear-selected" class="text-btn danger" data-i18n="btnClear">Temizle</button>
+            </div>
           </div>
 
           <ul id="selected-list" class="selected-list"></ul>
 
-          <!-- GÖRSEL KONTROLLERİ -->
-          <div id="image-controls" class="controls-bar">
-            <label class="control-field">
-              <span>Hedef Boyut (İsteğe Bağlı)</span>
-              <div class="input-unit">
-                <input id="max-kb-input" type="number" min="20" max="50000" placeholder="Sınırsız" />
-                <span>KB</span>
+          <!-- GÖRSEL HAZIR PROFİLLER -->
+          <div id="image-controls" class="preset-stack">
+            <div class="preset-group">
+              <div class="preset-head">
+                <span class="preset-label" data-i18n="qualityTitle">Kalite Profili</span>
+                <span id="quality-meta" class="preset-meta">85%</span>
               </div>
-            </label>
-            <label class="control-field">
-              <span>Kalite</span>
-              <div class="input-unit">
-                <input id="quality-input" type="number" min="15" max="100" value="88" />
-                <span>%</span>
+              <div id="quality-presets" class="segmented-4" role="radiogroup"></div>
+            </div>
+
+            <div class="preset-group">
+              <div class="preset-head">
+                <span class="preset-label" data-i18n="sizeTitle">Hedef Dosya Boyutu</span>
+                <span id="size-meta" class="preset-meta"></span>
               </div>
-            </label>
+              <div id="size-presets" class="chip-grid-6" role="radiogroup"></div>
+            </div>
           </div>
 
-          <!-- PDF SAYFA BÖLME KONTROLÜ -->
-          <div id="pdf-controls" class="controls-bar hidden">
-            <label class="control-field" style="grid-column: 1 / -1;">
-              <span>PDF Bölme Sayfa Aralığı (Bölme için doldur)</span>
-              <div class="input-unit">
-                <input id="pdf-range-input" type="text" placeholder="Örn: 1-3, 5" value="1" />
-                <span>SAYFA</span>
+          <!-- PDF SAYFA BÖLME -->
+          <div id="pdf-controls" class="preset-stack hidden">
+            <div class="preset-group">
+              <div class="preset-head">
+                <span class="preset-label" data-i18n="pdfRangeTitle">PDF Bölme Sayfa Aralığı</span>
+                <span class="preset-meta" data-i18n="pdfRangeHint">Bölme işlemi için geçerlidir</span>
               </div>
-            </label>
+              <div class="pdf-range-row">
+                <div class="input-unit">
+                  <input id="pdf-range-input" type="text" placeholder="1-3, 5" value="1" />
+                  <span data-i18n="pdfPageUnit">SAYFA</span>
+                </div>
+                <div class="quick-range-chips">
+                  <button type="button" class="mini-chip" data-range="1" data-i18n="pdfFirstPage">İlk Sayfa</button>
+                  <button type="button" class="mini-chip" data-range="1-2">1–2</button>
+                  <button type="button" class="mini-chip" data-range="1-3">1–3</button>
+                </div>
+              </div>
+            </div>
           </div>
 
-          <div class="section-head" style="margin-top: 14px;">
-            <h2 id="targets-heading">Hedef Format</h2>
-            <span id="workspace-status" class="hint">Tek tıkla dönüştür</span>
+          <div class="target-zone">
+            <div class="section-head">
+              <h2 id="targets-heading" data-i18n="targetFormatHeading">Hedef Format</h2>
+              <span id="workspace-status" class="hint" data-i18n="statusReadyClick">Tek tıkla çalıştır</span>
+            </div>
+            <div id="workspace-targets" class="target-strip"></div>
           </div>
-
-          <div id="workspace-targets" class="target-strip"></div>
         </section>
 
         <!-- SON İŞLEMLER -->
         <section class="section-block">
           <div class="section-head">
-            <h2>Son İşlemler</h2>
-            <button id="clear-history" class="text-btn hidden">Temizle</button>
+            <h2 data-i18n="recentTitle">Son İşlemler</h2>
+            <button id="clear-history" class="text-btn hidden" data-i18n="clearLogBtn">Günlüğü Temizle</button>
           </div>
-          <ul id="recent-list" class="log-list">
-            <li class="log-empty">Henüz işlem yok. Bir fotoğraf, PDF veya Excel/CSV dosyası seçerek başla.</li>
-          </ul>
+          <ul id="recent-list" class="log-list"></ul>
         </section>
       </main>
 
@@ -143,12 +228,10 @@
       <main id="panel-history" class="panel">
         <section class="section-block">
           <div class="section-head">
-            <h2>İşlem Günlüğü</h2>
-            <span class="hint">Sadece yerel oturumda tutulur</span>
+            <h2 data-i18n="historyTitle">İşlem Günlüğü</h2>
+            <span class="hint" data-i18n="historyHint">Yalnızca cihaz belleğinde tutulur</span>
           </div>
-          <ul id="history-list" class="log-list">
-            <li class="log-empty">Kayıt bulunmuyor.</li>
-          </ul>
+          <ul id="history-list" class="log-list"></ul>
         </section>
       </main>
 
@@ -156,50 +239,64 @@
       <main id="panel-packages" class="panel">
         <section class="section-block">
           <div class="section-head">
-            <h2>Dahili Saf Rust Motorları</h2>
-            <span class="hint">Çekirdek paketle %100 çevrimdışı hazır</span>
+            <h2 data-i18n="pkgCoreTitle">Dahili Saf Rust Motorları</h2>
+            <span class="hint" data-i18n="pkgCoreHint">Çekirdek paketle %100 çevrimdışı</span>
           </div>
           <div class="spec-row">
             <div>
-              <div class="spec-title">Görsel &amp; Fotoğraf Çekirdeği</div>
-              <div class="spec-desc">PNG, JPG, WEBP, PDF, ICO, BMP, TIFF • EXIF yön &amp; temizlik • Hedef KB sıkıştırma</div>
+              <div class="spec-title">Image &amp; PDF Core</div>
+              <div class="spec-desc">PNG, JPG, WEBP, PDF, ICO, BMP, TIFF · EXIF-0 · Size Presets</div>
             </div>
-            <span class="state-badge active">Aktif</span>
+            <span class="state-badge active" data-i18n="pkgActive">Aktif</span>
           </div>
           <div class="spec-row">
             <div>
-              <div class="spec-title">Veri &amp; Tablo Motoru</div>
-              <div class="spec-desc">XLSX &harr; CSV &harr; JSON • Türkçe Excel (;) algılama • UTF-8 BOM koruması</div>
+              <div class="spec-title">Data &amp; Table Core</div>
+              <div class="spec-desc">XLSX &harr; CSV &harr; JSON · Auto-delimiter · UTF-8 BOM</div>
             </div>
-            <span class="state-badge active">Aktif</span>
+            <span class="state-badge active" data-i18n="pkgActive">Aktif</span>
           </div>
           <div class="spec-row">
             <div>
-              <div class="spec-title">PDF Temel Motoru</div>
-              <div class="spec-desc">PDF Birleştirme, Sayfa Bölme, Metin Çıkarma (.txt), Yazar/Metadata kazıma</div>
+              <div class="spec-title">PDF Manipulation Core</div>
+              <div class="spec-desc">Merge, Split, Text Extract (.txt), Metadata Strip</div>
             </div>
-            <span class="state-badge active">Aktif</span>
+            <span class="state-badge active" data-i18n="pkgActive">Aktif</span>
+          </div>
+          <div class="spec-row">
+            <div>
+              <div class="spec-title">Browser Extension (MV3)</div>
+              <div class="spec-desc">Right-Click Convert &amp; Download via Native Messaging</div>
+            </div>
+            <span class="state-badge active" data-i18n="pkgReady">Hazır</span>
           </div>
         </section>
 
         <section class="section-block">
           <div class="section-head">
-            <h2>İsteğe Bağlı Çevrimdışı Paketler</h2>
-            <span class="hint">SHA-256 doğrulamalı modüller</span>
+            <h2 data-i18n="pkgOptionalTitle">İsteğe Bağlı Çevrimdışı Paketler</h2>
+            <span class="hint" data-i18n="pkgOptionalHint">SHA-256 doğrulamalı modüller</span>
           </div>
           <div class="spec-row">
             <div>
-              <div class="spec-title">Ofis Paketi</div>
-              <div class="spec-desc">DOCX, XLSX, PPTX &rarr; PDF (Metrik uyumlu açık fontlarla)</div>
+              <div class="spec-title">Office Pack (LibreOffice Headless)</div>
+              <div class="spec-desc">DOCX / XLSX / PPTX &rarr; PDF + Metric-compatible fonts</div>
             </div>
-            <span class="state-badge">Faz 4</span>
+            <span class="state-badge">v1.5</span>
           </div>
           <div class="spec-row">
             <div>
-              <div class="spec-title">Akıllı OCR &amp; AI Tablo</div>
-              <div class="spec-desc">Taranmış ve karmaşık PDF belgelerinden yerel ONNX ile XLSX/DOCX</div>
+              <div class="spec-title">Local ONNX OCR &amp; AI Table</div>
+              <div class="spec-desc">Scanned PDF &rarr; Searchable DOCX / XLSX</div>
             </div>
-            <span class="state-badge">Faz 4</span>
+            <span class="state-badge">v1.5</span>
+          </div>
+          <div class="spec-row">
+            <div>
+              <div class="spec-title">Encrypted LAN Bridge</div>
+              <div class="spec-desc">QR/PIN paired TLS transfer between Phone &amp; PC</div>
+            </div>
+            <span class="state-badge">v1.5</span>
           </div>
         </section>
       </main>
@@ -208,20 +305,27 @@
       <main id="panel-settings" class="panel">
         <section class="section-block">
           <div class="section-head">
-            <h2>Sistem Entegrasyonu</h2>
-            <span id="reg-feedback" class="hint">Yönetici (UAC) izni gerektirmez</span>
+            <h2 data-i18n="setSysTitle">Sistem Entegrasyonu</h2>
+            <span id="reg-feedback" class="hint" data-i18n="setSysHint">Yönetici (UAC) izni gerektirmez</span>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="spec-title" data-i18n="setLangTitle">Uygulama Dili</div>
+              <div class="spec-desc" data-i18n="setLangDesc">Arayüz dilini anında değiştirir (Arapça için otomatik RTL destekler).</div>
+            </div>
+            <select id="settings-lang-select" class="lang-select wide"></select>
           </div>
           <label class="setting-row">
             <div>
-              <div class="spec-title">Sadece Shift + Sağ Tık ile göster</div>
-              <div class="spec-desc">Windows normal sağ tık menüsünü temiz tutar (HKCU kayıt defteri).</div>
+              <div class="spec-title" data-i18n="setShiftTitle">Sadece Shift + Sağ Tık ile göster</div>
+              <div class="spec-desc" data-i18n="setShiftDesc">Windows normal sağ tık menüsünü temiz tutar (HKCU kayıt defteri).</div>
             </div>
             <input type="checkbox" id="opt-shift" class="switch" checked />
           </label>
           <label class="setting-row">
             <div>
-              <div class="spec-title">Sistem tepsisinde hazır bekle</div>
-              <div class="spec-desc">Pencere kapatıldığında tepside sessizce bekler (0.1 sn açılış).</div>
+              <div class="spec-title" data-i18n="setTrayTitle">Sistem tepsisinde hazır bekle</div>
+              <div class="spec-desc" data-i18n="setTrayDesc">Pencere kapatıldığında tepside sessizce bekler (0.1 sn açılış).</div>
             </div>
             <input type="checkbox" id="opt-tray" class="switch" checked />
           </label>
@@ -229,20 +333,20 @@
 
         <section class="section-block">
           <div class="section-head">
-            <h2>Gizlilik Varsayılanları</h2>
-            <span class="hint">Her dönüşümde otomatik uygulanır</span>
+            <h2 data-i18n="setPrivacyTitle">Gizlilik Varsayılanları</h2>
+            <span class="hint" data-i18n="setPrivacyHint">Her dönüşümde otomatik uygulanır</span>
           </div>
           <label class="setting-row">
             <div>
-              <div class="spec-title">Konum (GPS/EXIF) ve PDF yazar bilgisini sil</div>
-              <div class="spec-desc">Görsel ve PDF çıktılarından cihaz, konum ve yazar izlerini otomatik kazır.</div>
+              <div class="spec-title" data-i18n="setExifTitle">Konum (GPS/EXIF) ve PDF yazar bilgisini sil</div>
+              <div class="spec-desc" data-i18n="setExifDesc">Görsel ve PDF çıktılarından cihaz, konum ve yazar izlerini otomatik kazır.</div>
             </div>
             <input type="checkbox" id="opt-exif" class="switch" checked />
           </label>
           <label class="setting-row">
             <div>
-              <div class="spec-title">Dosya çakışma koruması</div>
-              <div class="spec-desc">Mevcut dosyanın üzerine yazmaz, otomatik olarak (1) ekler.</div>
+              <div class="spec-title" data-i18n="setSafeTitle">Dosya çakışma koruması</div>
+              <div class="spec-desc" data-i18n="setSafeDesc">Mevcut dosyanın üzerine yazmaz, otomatik olarak (1) ekler.</div>
             </div>
             <input type="checkbox" id="opt-safe" class="switch" checked />
           </label>
@@ -258,22 +362,30 @@
         <div class="qm-head">
           <div>
             <span id="qm-mode" class="qm-mode">WINDOWS SHIFT + SAĞ TIK</span>
-            <h3 id="qm-filename" class="qm-file">fatura_2026.webp</h3>
+            <h3 id="qm-filename" class="qm-file">rapor_2026.xlsx</h3>
           </div>
-          <button id="qm-close" class="icon-toggle" aria-label="Kapat">
+          <button id="qm-close" class="icon-toggle" aria-label="Close">
             <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8">
               <path d="M4 4l8 8M12 4l-8 8" stroke-linecap="round"/>
             </svg>
           </button>
         </div>
 
+        <div id="qm-preset-summary" class="qm-preset-summary"></div>
         <div id="qm-targets" class="qm-targets"></div>
 
         <div class="qm-footer">
-          <span id="qm-status" class="qm-status">Hedef formatı seçin</span>
-          <span class="qm-keys"><kbd>1–6</kbd> seç · <kbd>ESC</kbd> kapat</span>
+          <span id="qm-status" class="qm-status"></span>
+          <span class="qm-keys"><kbd>1–6</kbd> · <kbd>ESC</kbd> <span data-i18n="qmKeysHint">seç · kapat</span></span>
         </div>
       </div>
+    </div>
+
+    <!-- CANLI BİLDİRİM ŞERİDİ -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite">
+      <span class="toast-dot"></span>
+      <span id="toast-msg" class="toast-msg"></span>
+      <button id="toast-action" class="mini-btn hidden"></button>
     </div>
   </body>
 </html>

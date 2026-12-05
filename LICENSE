@@ -1,0 +1,3 @@
+ShiftMorph Dual Licensing:
+- Core library (core/): MIT OR Apache-2.0
+- End-user apps & browser extension (app/, cli/, extension/): GNU General Public License v3.0 (GPLv3)

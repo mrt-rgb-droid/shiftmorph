@@ -1,4 +1,4 @@
-name: ShiftMorph Build Factory (.exe & .apk)
+name: ShiftMorph Build & Release Factory
 
 on:
   workflow_dispatch:
@@ -6,17 +6,18 @@ on:
     tags:
       - 'v*'
 
+permissions:
+  contents: write
+
 jobs:
   build-windows:
     name: Build Windows (.exe / .msi)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-
       - uses: dtolnay/rust-toolchain@stable
 
       - name: Install Frontend Dependencies
@@ -40,20 +41,17 @@ jobs:
             app/src-tauri/target/release/bundle/msi/*.msi
 
   build-android:
-    name: Build Android (.apk)
+    name: Build Android (.apk with Share Bridge)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
-
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
@@ -78,7 +76,10 @@ jobs:
         working-directory: app
         run: npx tauri android init --ci --skip-targets-install
 
-      - name: Build Android APK (ARM64 Debug-Signed)
+      - name: Patch Android Share Menu & Kotlin WebView Bridge
+        run: node scripts/patch-android-share.mjs
+
+      - name: Build Android APK (ARM64)
         working-directory: app
         run: npx tauri android build --apk --debug --target aarch64
 
@@ -87,3 +88,44 @@ jobs:
         with:
           name: ShiftMorph-Android-APK
           path: app/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+
+  package-extension:
+    name: Package Browser Extension (.zip)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Zip Manifest V3 Extension
+        run: |
+          mkdir -p release-ext
+          cd extension && zip -r ../release-ext/ShiftMorph-Browser-Extension.zip .
+      - name: Upload Extension Zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShiftMorph-Browser-Extension
+          path: release-ext/ShiftMorph-Browser-Extension.zip
+
+  publish-release:
+    name: Publish Official GitHub Release + SHA-256
+    needs: [build-windows, build-android, package-extension]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download All Build Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist-release
+
+      - name: Flatten Files & Generate SHA256SUMS.txt
+        shell: bash
+        run: |
+          mkdir -p final-assets
+          find dist-release -type f \( -name "*.exe" -o -name "*.msi" -o -name "*.apk" -o -name "*.zip" \) -exec cp {} final-assets/ \;
+          cd final-assets
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: final-assets/*
