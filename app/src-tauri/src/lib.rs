@@ -3,7 +3,7 @@ mod windows_menu;
 
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use serde::Serialize;
-use shiftmorph_core::data::{convert_data_bytes, convert_data_file};
+use shiftmorph_core::data::{convert_data_bytes, convert_data_file, preview_data_rows};
 use shiftmorph_core::images::{
     convert_image, convert_image_bytes, images_to_pdf_bytes, ConvertOptions, SecurityLimits,
 };
@@ -45,6 +45,25 @@ struct ConvertBytesResponse {
     note: Option<String>,
 }
 
+#[derive(Serialize)]
+struct PdfInfoResponse {
+    page_count: u32,
+    text_snippet: String,
+    likely_scanned: bool,
+}
+
+#[derive(Serialize)]
+struct DataPreviewResponse {
+    total_rows: usize,
+    rows: Vec<Vec<String>>,
+}
+
+#[derive(Serialize)]
+struct SaveDesktopResponse {
+    saved_path: String,
+    file_name: String,
+}
+
 fn mime_for_ext(ext: &str) -> &'static str {
     match ext {
         "png" => "image/png",
@@ -63,6 +82,21 @@ fn mime_for_ext(ext: &str) -> &'static str {
 }
 
 #[tauri::command]
+fn get_platform() -> &'static str {
+    if cfg!(target_os = "android") {
+        "android"
+    } else if cfg!(target_os = "ios") {
+        "ios"
+    } else if cfg!(target_os = "windows") {
+        "windows"
+    } else if cfg!(target_os = "macos") {
+        "macos"
+    } else {
+        "linux"
+    }
+}
+
+#[tauri::command]
 fn get_supported_targets(file_name: &str) -> Vec<&'static str> {
     let ext = Path::new(file_name)
         .extension()
@@ -71,7 +105,7 @@ fn get_supported_targets(file_name: &str) -> Vec<&'static str> {
         .to_lowercase();
 
     match ext.as_str() {
-        "png" | "jpg" | "jpeg" | "webp" | "bmp" | "ico" | "tif" | "tiff" | "heic" => {
+        "png" | "jpg" | "jpeg" | "webp" | "bmp" | "ico" | "tif" | "tiff" => {
             vec!["png", "jpg", "webp", "pdf", "ico", "bmp"]
         }
         "csv" | "xlsx" | "json" => vec!["xlsx", "csv", "json"],
@@ -448,6 +482,149 @@ fn set_tray_hide_mode(enabled: bool, state: State<'_, TraySettings>) -> Result<(
     Ok(())
 }
 
+/// Android Paylaş önbelleğindeki geçici dosyayı güvenli şekilde okuyup Base64 döndürür
+#[tauri::command]
+fn read_cached_share_file(path: String) -> Result<String, String> {
+    let p = PathBuf::from(&path);
+    if !path.contains("shiftmorph_shared") || !p.is_file() {
+        return Err("Paylaşılan dosya bulunamadı veya geçersiz yol.".into());
+    }
+    let bytes = std::fs::read(&p).map_err(|e| format!("Dosya okunamadı: {e}"))?;
+    Ok(BASE64.encode(&bytes))
+}
+
+/// PDF önizleme: gerçek sayfa sayısı ve metin özeti
+#[tauri::command]
+fn pdf_info_bytes_cmd(data_base64: String) -> Result<PdfInfoResponse, String> {
+    let raw = BASE64
+        .decode(data_base64.as_bytes())
+        .map_err(|e| format!("PDF verisi okunamadı: {e}"))?;
+    let info = extract_pdf_text_bytes(&raw).map_err(|e| e.to_string())?;
+    let snippet: String = info.text.chars().take(1200).collect();
+    Ok(PdfInfoResponse {
+        page_count: info.page_count,
+        text_snippet: snippet,
+        likely_scanned: info.likely_scanned,
+    })
+}
+
+/// CSV / XLSX / JSON tablo önizleme (ilk 25 satır)
+#[tauri::command]
+fn preview_data_bytes_cmd(
+    file_name: String,
+    data_base64: String,
+) -> Result<DataPreviewResponse, String> {
+    let raw = BASE64
+        .decode(data_base64.as_bytes())
+        .map_err(|e| format!("Veri okunamadı: {e}"))?;
+    let src_ext = Path::new(&file_name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .ok_or_else(|| "Dosya uzantısı bulunamadı.".to_string())?;
+    let (total_rows, rows) = preview_data_rows(&raw, src_ext, 25).map_err(|e| e.to_string())?;
+    Ok(DataPreviewResponse { total_rows, rows })
+}
+
+/// Masaüstü (Windows/macOS/Linux): Çıktıyı Downloads/ShiftMorph veya seçilen klasöre kaydeder
+#[tauri::command]
+fn save_output_bytes_desktop(
+    file_name: String,
+    data_base64: String,
+    custom_dir: Option<String>,
+) -> Result<SaveDesktopResponse, String> {
+    let bytes = BASE64
+        .decode(data_base64.as_bytes())
+        .map_err(|e| format!("Çıktı verisi çözülemedi: {e}"))?;
+
+    let target_dir = if let Some(dir) = custom_dir.filter(|s| !s.trim().is_empty()) {
+        PathBuf::from(dir)
+    } else {
+        let home = std::env::var_os("USERPROFILE")
+            .or_else(|| std::env::var_os("HOME"))
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("."));
+        home.join("Downloads").join("ShiftMorph")
+    };
+
+    std::fs::create_dir_all(&target_dir)
+        .map_err(|e| format!("Kayıt klasörü oluşturulamadı: {e}"))?;
+
+    let safe_name = Path::new(&file_name)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("shiftmorph_cikti");
+    let final_path = safe_output_path(&target_dir.join(safe_name));
+    std::fs::write(&final_path, &bytes).map_err(|e| format!("Dosya yazılamadı: {e}"))?;
+
+    let out_name = final_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(safe_name)
+        .to_string();
+
+    Ok(SaveDesktopResponse {
+        saved_path: final_path.display().to_string(),
+        file_name: out_name,
+    })
+}
+
+/// Masaüstü: Kaydedilen dosyayı varsayılan uygulamada açar veya klasörde gösterir
+#[tauri::command]
+fn open_path_desktop(path: String, reveal_folder: bool) -> Result<(), String> {
+    let p = PathBuf::from(&path);
+    if !p.exists() {
+        return Err("Dosya diskte bulunamadı.".into());
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        if reveal_folder {
+            std::process::Command::new("explorer")
+                .arg(format!("/select,{}", p.display()))
+                .spawn()
+                .map_err(|e| format!("Klasör açılamadı: {e}"))?;
+        } else {
+            std::process::Command::new("cmd")
+                .args(["/C", "start", "", &p.display().to_string()])
+                .spawn()
+                .map_err(|e| format!("Dosya açılamadı: {e}"))?;
+        }
+        return Ok(());
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let mut cmd = std::process::Command::new("open");
+        if reveal_folder {
+            cmd.arg("-R");
+        }
+        cmd.arg(&p)
+            .spawn()
+            .map_err(|e| format!("Açılamadı: {e}"))?;
+        return Ok(());
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let target = if reveal_folder {
+            p.parent().unwrap_or(&p)
+        } else {
+            &p
+        };
+        std::process::Command::new("xdg-open")
+            .arg(target)
+            .spawn()
+            .map_err(|e| format!("Açılamadı: {e}"))?;
+        return Ok(());
+    }
+
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let _ = reveal_folder;
+        Err("Mobil platformda yerel köprü kullanılır.".into())
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[allow(unused_mut)]
@@ -459,6 +636,7 @@ pub fn run() {
             hide_on_close: AtomicBool::new(true),
         })
         .invoke_handler(tauri::generate_handler![
+            get_platform,
             get_supported_targets,
             get_launch_file,
             convert_image_file,
@@ -471,7 +649,12 @@ pub fn run() {
             pdf_extract_text_bytes_cmd,
             pdf_clean_metadata_bytes_cmd,
             set_windows_context_menu,
-            set_tray_hide_mode
+            set_tray_hide_mode,
+            read_cached_share_file,
+            pdf_info_bytes_cmd,
+            preview_data_bytes_cmd,
+            save_output_bytes_desktop,
+            open_path_desktop
         ]);
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]

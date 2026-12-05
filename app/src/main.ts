@@ -25,19 +25,73 @@ interface ConvertFileResponse {
   elapsed_ms: number;
 }
 
+interface PdfInfoResponse {
+  page_count: number;
+  text_snippet: string;
+  likely_scanned: boolean;
+}
+
+interface DataPreviewResponse {
+  total_rows: number;
+  rows: string[][];
+}
+
+interface SaveDesktopResponse {
+  saved_path: string;
+  file_name: string;
+}
+
+interface AndroidSaveResult {
+  ok: boolean;
+  uri?: string;
+  mime?: string;
+  displayPath?: string;
+  error?: string;
+  cancelled?: boolean;
+}
+
+interface SharedAndroidFileRef {
+  name: string;
+  mime: string;
+  path: string;
+}
+
+interface ShiftMorphAndroidBridge {
+  isShareMode(): boolean;
+  finishShare(): void;
+  consumePendingShares(): string;
+  saveToDownloads(fileName: string, mimeType: string, base64Data: string): string;
+  saveWithPicker(fileName: string, mimeType: string, base64Data: string): void;
+  openUri(uriString: string, mimeType: string): boolean;
+  shareUri(uriString: string, mimeType: string): boolean;
+}
+
+interface PendingResult {
+  fromLabel: string;
+  fileName: string;
+  mimeType: string;
+  dataBase64: string;
+  originalBytes: number;
+  outputBytes: number;
+  elapsedMs: number;
+  note?: string | null;
+  previewBlobUrl?: string;
+  originalPreviewUrl?: string;
+  savedDisplayPath?: string;
+  savedUri?: string;
+  savedDesktopPath?: string;
+}
+
 interface HistoryEntry {
   from: string;
   to: string;
   ms: number;
   sizeNote: string;
-  downloadUrl?: string;
+  savedDisplayPath?: string;
+  savedUri?: string;
+  savedMime?: string;
   diskPath?: string;
-}
-
-interface SharedAndroidFile {
-  name: string;
-  mime: string;
-  base64: string;
+  downloadUrl?: string;
 }
 
 interface QualityOption {
@@ -57,7 +111,7 @@ interface SizeOption {
 
 declare global {
   interface Window {
-    __SHIFTMORPH_PENDING_SHARE__?: SharedAndroidFile[];
+    ShiftMorphAndroid?: ShiftMorphAndroidBridge;
   }
 }
 
@@ -70,8 +124,10 @@ const QUALITY_PRESETS: QualityOption[] = [
   { id: "compact", labelKey: "qCompact", hintKey: "qCompactHint", value: 60 },
 ];
 
-const SIZE_PRESETS: SizeOption[] = [
+const ALL_SIZE_PRESETS: SizeOption[] = [
   { id: "original", labelKey: "sOriginal", hintKey: "sOriginalHint", kb: null },
+  { id: "kb50", fixedLabel: "50 KB", hintKey: "sKb200Hint", kb: 50 },
+  { id: "kb100", fixedLabel: "100 KB", hintKey: "sKb200Hint", kb: 100 },
   { id: "kb200", fixedLabel: "200 KB", hintKey: "sKb200Hint", kb: 200 },
   { id: "kb500", fixedLabel: "500 KB", hintKey: "sKb500Hint", kb: 500 },
   { id: "mb1", fixedLabel: "1 MB", hintKey: "sMb1Hint", kb: 1024 },
@@ -80,14 +136,24 @@ const SIZE_PRESETS: SizeOption[] = [
 ];
 
 const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+const androidBridge = typeof window !== "undefined" ? window.ShiftMorphAndroid : undefined;
+const isShareSheetOnly = Boolean(androidBridge?.isShareMode?.());
+
+let currentPlatform = /android/i.test(navigator.userAgent) ? "android" : "windows";
+document.documentElement.setAttribute("data-platform", currentPlatform);
+if (isShareSheetOnly) {
+  document.body.classList.add("share-sheet-only");
+}
 
 let selectedFiles: File[] = [];
 let previewUrls: string[] = [];
 let launchDiskPath: string | null = null;
 let activeTargets: string[] = [];
 let selectedQuality: QualityOption = QUALITY_PRESETS[1];
-let selectedSize: SizeOption = SIZE_PRESETS[0];
+let selectedSize: SizeOption = ALL_SIZE_PRESETS[0];
 let toastTimer: number | null = null;
+let latestResult: PendingResult | null = null;
+let selectedPdfPages = new Set<number>([1]);
 const historyEntries: HistoryEntry[] = [];
 
 // DOM Referansları
@@ -102,8 +168,11 @@ const progressRail = document.getElementById("progress-rail") as HTMLElement;
 const selectedTitle = document.getElementById("selected-title") as HTMLElement;
 const categoryPill = document.getElementById("category-pill") as HTMLElement;
 const selectedList = document.getElementById("selected-list") as HTMLElement;
+const previewStage = document.getElementById("preview-stage") as HTMLElement;
+const resultStage = document.getElementById("result-stage") as HTMLElement;
 const imageControls = document.getElementById("image-controls") as HTMLElement;
 const pdfControls = document.getElementById("pdf-controls") as HTMLElement;
+const pdfPageGrid = document.getElementById("pdf-page-grid") as HTMLElement;
 const qualityPresetsEl = document.getElementById("quality-presets") as HTMLElement;
 const sizePresetsEl = document.getElementById("size-presets") as HTMLElement;
 const qualityMetaEl = document.getElementById("quality-meta") as HTMLElement;
@@ -123,16 +192,42 @@ const qmMode = document.getElementById("qm-mode") as HTMLElement;
 const qmFilename = document.getElementById("qm-filename") as HTMLElement;
 const qmPresetSummary = document.getElementById("qm-preset-summary") as HTMLElement;
 const qmTargets = document.getElementById("qm-targets") as HTMLElement;
+const qmResultActions = document.getElementById("qm-result-actions") as HTMLElement;
 const qmStatus = document.getElementById("qm-status") as HTMLElement;
 
 const toastEl = document.getElementById("toast") as HTMLElement;
 const toastMsg = document.getElementById("toast-msg") as HTMLElement;
 const toastAction = document.getElementById("toast-action") as HTMLButtonElement;
 
-envBadge.textContent = isTauri ? "RUST CORE" : "PREVIEW";
+async function initPlatform() {
+  if (isTauri) {
+    try {
+      currentPlatform = await invoke<string>("get_platform");
+    } catch {
+      // User-Agent yedeği kalır
+    }
+  }
+  document.documentElement.setAttribute("data-platform", currentPlatform);
+  envBadge.textContent = isTauri ? currentPlatform.toUpperCase() : "WEB";
+}
+
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
 
 function sizeLabel(opt: SizeOption): string {
   return opt.labelKey ? t(opt.labelKey) : opt.fixedLabel || "";
+}
+
+function getRelevantSizePresets(): SizeOption[] {
+  if (selectedFiles.length === 0) return ALL_SIZE_PRESETS.slice(0, 6);
+  const maxFileKb = Math.max(...selectedFiles.map((f) => Math.ceil(f.size / 1024)));
+  const filtered = ALL_SIZE_PRESETS.filter((s) => s.kb === null || s.kb < maxFileKb);
+  return filtered.length > 0 ? filtered : [ALL_SIZE_PRESETS[0]];
 }
 
 // 8 Dil Seçici Kurulumu
@@ -168,7 +263,7 @@ function initLanguageSelectors() {
   applyDocumentLanguage();
 }
 
-// Tema (Karbon Koyu / Arşiv Kağıdı Açık)
+// Tema
 const savedTheme = localStorage.getItem("shiftmorph-theme") || "dark";
 document.documentElement.setAttribute("data-theme", savedTheme);
 
@@ -179,8 +274,8 @@ document.getElementById("theme-toggle")?.addEventListener("click", () => {
   localStorage.setItem("shiftmorph-theme", next);
 });
 
-// İlk Açılış Sihirbazı
-if (!localStorage.getItem("shiftmorph-onboarded")) {
+// İlk Açılış Sihirbazı (Share Sheet modunda gösterme)
+if (!isShareSheetOnly && !localStorage.getItem("shiftmorph-onboarded")) {
   onboardingCard.classList.remove("hidden");
 }
 
@@ -190,7 +285,7 @@ function completeOnboarding(applySettings: boolean) {
     const obExif = (document.getElementById("onboard-exif") as HTMLInputElement).checked;
     shiftToggle.checked = obShift;
     exifToggle.checked = obExif;
-    if (isTauri) {
+    if (isTauri && currentPlatform === "windows") {
       invoke<string>("set_windows_context_menu", { enabled: true, shiftOnly: obShift })
         .then((m: string) => (regFeedback.textContent = m))
         .catch(() => {});
@@ -217,10 +312,18 @@ document.querySelectorAll<HTMLButtonElement>(".tab").forEach((btn) => {
   });
 });
 
-// Kalite & Hedef Boyut Profilleri
+// Kalite & Dinamik Hedef Boyut Profilleri
 function renderPresets() {
-  qualityMetaEl.textContent = `${selectedQuality.value}% · ${t(selectedQuality.hintKey)}`;
-  sizeMetaEl.textContent = t(selectedSize.hintKey);
+  const availableSizes = getRelevantSizePresets();
+  if (!availableSizes.some((s) => s.id === selectedSize.id)) {
+    selectedSize = availableSizes[0];
+  }
+
+  qualityMetaEl.textContent = `${selectedQuality.value}% · JPG & PDF için geçerli`;
+  sizeMetaEl.textContent =
+    availableSizes.length <= 1
+      ? "Dosya zaten küçük (Orijinal boyut)"
+      : `${t(selectedSize.hintKey)} (Sadece dosyadan küçük hedefler)`;
 
   qualityPresetsEl.innerHTML = QUALITY_PRESETS.map(
     (q) => `
@@ -230,12 +333,14 @@ function renderPresets() {
       </button>`
   ).join("");
 
-  sizePresetsEl.innerHTML = SIZE_PRESETS.map(
-    (s) => `
+  sizePresetsEl.innerHTML = availableSizes
+    .map(
+      (s) => `
       <button type="button" class="preset-btn ${s.id === selectedSize.id ? "active" : ""}" data-sid="${s.id}">
         <span>${sizeLabel(s)}</span>
       </button>`
-  ).join("");
+    )
+    .join("");
 
   qualityPresetsEl.querySelectorAll<HTMLButtonElement>("[data-qid]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -249,7 +354,7 @@ function renderPresets() {
 
   sizePresetsEl.querySelectorAll<HTMLButtonElement>("[data-sid]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const found = SIZE_PRESETS.find((s) => s.id === btn.dataset.sid);
+      const found = availableSizes.find((s) => s.id === btn.dataset.sid);
       if (found) {
         selectedSize = found;
         renderPresets();
@@ -280,7 +385,7 @@ function showToast(message: string, actionLabel?: string, onAction?: () => void)
 
   toastEl.classList.remove("hidden");
   if (toastTimer !== null) window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => toastEl.classList.add("hidden"), 4200);
+  toastTimer = window.setTimeout(() => toastEl.classList.add("hidden"), 4500);
 }
 
 function detectCategory(fileName: string): FileCategory {
@@ -315,7 +420,7 @@ function base64ToBlob(base64: string, mime: string): Blob {
   return new Blob([bytes], { type: mime });
 }
 
-function triggerDownload(url: string, fileName: string) {
+function triggerBrowserDownload(url: string, fileName: string) {
   const a = document.createElement("a");
   a.href = url;
   a.download = fileName;
@@ -329,64 +434,353 @@ function revokePreviewUrls() {
   previewUrls = [];
 }
 
-function pushResultToHistory(fromLabel: string, res: ConvertBytesResponse) {
-  const blob = base64ToBlob(res.data_base64, res.mime_type);
-  const url = URL.createObjectURL(blob);
-  triggerDownload(url, res.file_name);
+// ============================================================================
+// KAYDETME / YER SEÇME / UYGULAMA İÇİNDEN AÇMA VE PAYLAŞMA (Otomatik İndirme YOK)
+// ============================================================================
+async function savePendingResult(result: PendingResult, usePicker: boolean) {
+  if (androidBridge) {
+    if (usePicker) {
+      androidBridge.saveWithPicker(result.fileName, result.mimeType, result.dataBase64);
+      return;
+    }
+    try {
+      const raw = androidBridge.saveToDownloads(result.fileName, result.mimeType, result.dataBase64);
+      const parsed: AndroidSaveResult = JSON.parse(raw);
+      if (parsed.ok) {
+        result.savedDisplayPath = parsed.displayPath;
+        result.savedUri = parsed.uri;
+        addSavedToHistory(result);
+        renderResultStage();
+        renderQuickMenuResultActions();
+        showToast(`Kaydedildi: ${parsed.displayPath}`);
+      } else {
+        showToast(`Kaydetme hatası: ${parsed.error || "Bilinmeyen hata"}`);
+      }
+    } catch (e) {
+      showToast(String(e));
+    }
+    return;
+  }
 
-  const notePart = res.note ? ` · ${res.note}` : "";
-  historyEntries.unshift({
-    from: fromLabel,
-    to: res.file_name,
-    ms: res.elapsed_ms,
-    sizeNote: `${formatBytes(res.output_bytes)}${notePart}`,
-    downloadUrl: url,
-  });
-  renderHistory();
-  showToast(`${res.file_name} (${res.elapsed_ms} ms)`, t("btnDownloadAgain"), () =>
-    triggerDownload(url, res.file_name)
-  );
+  if (isTauri) {
+    try {
+      const res = await invoke<SaveDesktopResponse>("save_output_bytes_desktop", {
+        fileName: result.fileName,
+        dataBase64: result.dataBase64,
+        customDir: null,
+      });
+      result.savedDisplayPath = res.saved_path;
+      result.savedDesktopPath = res.saved_path;
+      addSavedToHistory(result);
+      renderResultStage();
+      renderQuickMenuResultActions();
+      showToast(`Kaydedildi: ${res.saved_path}`);
+    } catch (e) {
+      showToast(String(e));
+    }
+    return;
+  }
+
+  // Web önizleme yedeği
+  if (result.previewBlobUrl) {
+    triggerBrowserDownload(result.previewBlobUrl, result.fileName);
+    showToast(`İndirildi: ${result.fileName}`);
+  }
 }
 
-async function convertInBrowserFallback(
-  file: File,
-  targetExt: string,
-  quality: number
-): Promise<{ blob: Blob; outName: string; ms: number }> {
-  const start = performance.now();
-  const bitmap = await createImageBitmap(file);
-  const canvas = document.createElement("canvas");
-  canvas.width = targetExt === "ico" ? Math.min(bitmap.width, 256) : bitmap.width;
-  canvas.height = targetExt === "ico" ? Math.min(bitmap.height, 256) : bitmap.height;
-  const ctx = canvas.getContext("2d")!;
-
-  if (targetExt === "jpg" || targetExt === "jpeg" || targetExt === "bmp") {
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+async function openSavedFile(result: PendingResult, revealFolder = false) {
+  if (androidBridge && result.savedUri) {
+    const ok = androidBridge.openUri(result.savedUri, result.mimeType);
+    if (!ok) showToast("Bu dosya türünü açacak uygulama bulunamadı.");
+    return;
   }
-  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  if (isTauri && result.savedDesktopPath) {
+    try {
+      await invoke("open_path_desktop", { path: result.savedDesktopPath, revealFolder });
+    } catch (e) {
+      showToast(String(e));
+    }
+  }
+}
 
-  const mime =
-    targetExt === "jpg" || targetExt === "jpeg"
-      ? "image/jpeg"
-      : targetExt === "webp"
-      ? "image/webp"
-      : "image/png";
+function shareSavedFileAndroid(result: PendingResult) {
+  if (androidBridge && result.savedUri) {
+    androidBridge.shareUri(result.savedUri, result.mimeType);
+  }
+}
 
-  const blob = await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob(
-      (b) => (b ? resolve(b) : reject(new Error("Image encode error"))),
-      mime,
-      quality / 100
-    );
+// Android SAF (Yer Seç) geri dönüş dinleyicisi
+window.addEventListener("shiftmorph-save-result", (ev: Event) => {
+  const detail = (ev as CustomEvent<AndroidSaveResult>).detail;
+  if (!detail || detail.cancelled) return;
+  if (detail.ok && latestResult) {
+    latestResult.savedDisplayPath = detail.displayPath || latestResult.fileName;
+    latestResult.savedUri = detail.uri;
+    addSavedToHistory(latestResult);
+    renderResultStage();
+    renderQuickMenuResultActions();
+    showToast(`Seçilen yere kaydedildi: ${latestResult.savedDisplayPath}`);
+  } else if (detail.error) {
+    showToast(`Kaydetme hatası: ${detail.error}`);
+  }
+});
+
+function addSavedToHistory(res: PendingResult) {
+  const notePart = res.note ? ` · ${res.note}` : "";
+  historyEntries.unshift({
+    from: res.fromLabel,
+    to: res.fileName,
+    ms: res.elapsedMs,
+    sizeNote: `${formatBytes(res.outputBytes)}${notePart}`,
+    savedDisplayPath: res.savedDisplayPath,
+    savedUri: res.savedUri,
+    savedMime: res.mimeType,
+    diskPath: res.savedDesktopPath,
+    downloadUrl: res.previewBlobUrl,
   });
+  renderHistory();
+}
 
-  const stem = file.name.replace(/\.[^.]+$/, "");
-  return {
-    blob,
-    outName: `${stem}.${targetExt}`,
-    ms: Math.max(1, Math.round(performance.now() - start)),
+function setConvertedPreview(fromLabel: string, res: ConvertBytesResponse) {
+  const blob = base64ToBlob(res.data_base64, res.mime_type);
+  const outUrl = URL.createObjectURL(blob);
+  previewUrls.push(outUrl);
+
+  let origUrl: string | undefined;
+  if (selectedFiles[0]?.type.startsWith("image/")) {
+    origUrl = URL.createObjectURL(selectedFiles[0]);
+    previewUrls.push(origUrl);
+  }
+
+  latestResult = {
+    fromLabel,
+    fileName: res.file_name,
+    mimeType: res.mime_type,
+    dataBase64: res.data_base64,
+    originalBytes: res.original_bytes,
+    outputBytes: res.output_bytes,
+    elapsedMs: res.elapsed_ms,
+    note: res.note,
+    previewBlobUrl: outUrl,
+    originalPreviewUrl: origUrl,
   };
+
+  renderResultStage();
+  renderQuickMenuResultActions();
+  showToast(`Hazır: ${res.file_name} — Önizleyip kaydet`);
+}
+
+function renderResultStage() {
+  if (!latestResult) {
+    resultStage.classList.add("hidden");
+    resultStage.innerHTML = "";
+    return;
+  }
+
+  const r = latestResult;
+  const pct =
+    r.originalBytes > 0
+      ? Math.round(((r.outputBytes - r.originalBytes) / r.originalBytes) * 100)
+      : 0;
+  const diffSign = pct > 0 ? `+${pct}%` : `${pct}%`;
+
+  let visualPreview = "";
+  if (r.mimeType.startsWith("image/") && r.previewBlobUrl) {
+    visualPreview = `
+      <div class="result-compare-tabs">
+        <button type="button" class="mini-chip active" id="cmp-after">Dönüştürülen (${formatBytes(r.outputBytes)})</button>
+        ${r.originalPreviewUrl ? `<button type="button" class="mini-chip" id="cmp-before">Orijinal (${formatBytes(r.originalBytes)})</button>` : ""}
+      </div>
+      <div class="preview-img-wrap">
+        <img id="result-preview-img" src="${r.previewBlobUrl}" alt="${escapeHtml(r.fileName)}" />
+      </div>`;
+  } else if (r.mimeType.startsWith("text/") || r.mimeType.includes("json")) {
+    const decodedText = new TextDecoder("utf-8").decode(
+      Uint8Array.from(atob(r.dataBase64), (c) => c.charCodeAt(0))
+    );
+    visualPreview = `<div class="preview-pdf-snippet">${escapeHtml(decodedText.slice(0, 1500))}</div>`;
+  }
+
+  const savedBanner = r.savedDisplayPath
+    ? `<div class="result-saved-path">Konum: <strong>${escapeHtml(r.savedDisplayPath)}</strong></div>`
+    : "";
+
+  const isSaved = Boolean(r.savedUri || r.savedDesktopPath);
+
+  resultStage.classList.remove("hidden");
+  resultStage.innerHTML = `
+    <div class="result-head">
+      <div class="result-title">${escapeHtml(r.fileName)}</div>
+      <div class="result-diff">${formatBytes(r.originalBytes)} &rarr; ${formatBytes(r.outputBytes)} (${diffSign}) · ${r.elapsedMs} ms</div>
+    </div>
+    ${visualPreview}
+    ${savedBanner}
+    <div class="result-actions">
+      <button type="button" class="btn btn-primary btn-sm" id="res-save-btn">
+        ${isSaved ? "Tekrar Kaydet" : "İndir / Kaydet"}
+      </button>
+      ${androidBridge ? `<button type="button" class="btn btn-secondary btn-sm" id="res-pick-btn">Yer Seç...</button>` : ""}
+      ${isSaved ? `<button type="button" class="btn btn-secondary btn-sm" id="res-open-btn">Dosyayı Aç</button>` : ""}
+      ${isSaved && androidBridge ? `<button type="button" class="btn btn-secondary btn-sm" id="res-share-btn">Paylaş</button>` : ""}
+      ${isSaved && !androidBridge && isTauri ? `<button type="button" class="btn btn-secondary btn-sm" id="res-folder-btn">Klasörde Göster</button>` : ""}
+    </div>
+  `;
+
+  document.getElementById("res-save-btn")?.addEventListener("click", () => savePendingResult(r, false));
+  document.getElementById("res-pick-btn")?.addEventListener("click", () => savePendingResult(r, true));
+  document.getElementById("res-open-btn")?.addEventListener("click", () => openSavedFile(r, false));
+  document.getElementById("res-folder-btn")?.addEventListener("click", () => openSavedFile(r, true));
+  document.getElementById("res-share-btn")?.addEventListener("click", () => shareSavedFileAndroid(r));
+
+  const imgEl = document.getElementById("result-preview-img") as HTMLImageElement | null;
+  document.getElementById("cmp-after")?.addEventListener("click", () => {
+    if (imgEl && r.previewBlobUrl) imgEl.src = r.previewBlobUrl;
+  });
+  document.getElementById("cmp-before")?.addEventListener("click", () => {
+    if (imgEl && r.originalPreviewUrl) imgEl.src = r.originalPreviewUrl;
+  });
+}
+
+function renderQuickMenuResultActions() {
+  if (!latestResult || overlay.classList.contains("hidden")) {
+    qmResultActions.classList.add("hidden");
+    qmResultActions.innerHTML = "";
+    return;
+  }
+  const r = latestResult;
+  const isSaved = Boolean(r.savedUri || r.savedDesktopPath);
+
+  qmResultActions.classList.remove("hidden");
+  qmResultActions.innerHTML = `
+    <button type="button" class="btn btn-primary btn-sm" id="qm-save-btn">${isSaved ? "Tekrar Kaydet" : "Kaydet"}</button>
+    ${androidBridge ? `<button type="button" class="btn btn-secondary btn-sm" id="qm-pick-btn">Yer Seç</button>` : ""}
+    ${isSaved ? `<button type="button" class="btn btn-secondary btn-sm" id="qm-open-btn">Aç</button>` : ""}
+    ${isSaved && androidBridge ? `<button type="button" class="btn btn-secondary btn-sm" id="qm-share-btn">Paylaş</button>` : ""}
+  `;
+
+  document.getElementById("qm-save-btn")?.addEventListener("click", () => savePendingResult(r, false));
+  document.getElementById("qm-pick-btn")?.addEventListener("click", () => savePendingResult(r, true));
+  document.getElementById("qm-open-btn")?.addEventListener("click", () => openSavedFile(r, false));
+  document.getElementById("qm-share-btn")?.addEventListener("click", () => shareSavedFileAndroid(r));
+}
+
+// ============================================================================
+// BÜYÜK ETKİLEŞİMLİ ÖNİZLEME (Görsel / PDF Sayfa Seçici / Tablo)
+// ============================================================================
+async function renderLargePreview(file: File, category: FileCategory) {
+  previewStage.classList.remove("hidden");
+  pdfPageGrid.classList.add("hidden");
+  pdfPageGrid.innerHTML = "";
+
+  if (category === "image") {
+    const url = URL.createObjectURL(file);
+    previewUrls.push(url);
+    previewStage.innerHTML = `
+      <div class="preview-stage-head">
+        <span>Görsel Önizleme · ${escapeHtml(file.name)}</span>
+        <span id="preview-dims">${formatBytes(file.size)}</span>
+      </div>
+      <div class="preview-img-wrap">
+        <img id="stage-main-img" src="${url}" alt="${escapeHtml(file.name)}" />
+      </div>`;
+    const img = document.getElementById("stage-main-img") as HTMLImageElement | null;
+    if (img) {
+      img.onload = () => {
+        const dimsEl = document.getElementById("preview-dims");
+        if (dimsEl) dimsEl.textContent = `${img.naturalWidth} × ${img.naturalHeight} px · ${formatBytes(file.size)}`;
+      };
+    }
+    return;
+  }
+
+  if (category === "pdf") {
+    previewStage.innerHTML = `
+      <div class="preview-stage-head">
+        <span>PDF Önizleme · ${escapeHtml(file.name)}</span>
+        <span>Analiz ediliyor...</span>
+      </div>`;
+    if (!isTauri) return;
+    try {
+      const b64 = arrayBufferToBase64(await file.arrayBuffer());
+      const info = await invoke<PdfInfoResponse>("pdf_info_bytes_cmd", { dataBase64: b64 });
+      const scanBadge = info.likely_scanned ? "Taranmış / Görsel PDF" : "Metin Katmanlı PDF";
+      previewStage.innerHTML = `
+        <div class="preview-stage-head">
+          <span>${info.page_count} Sayfa · ${scanBadge}</span>
+          <span>${formatBytes(file.size)}</span>
+        </div>
+        <div class="preview-pdf-snippet">${
+          info.text_snippet
+            ? escapeHtml(info.text_snippet)
+            : "Bu PDF taranmış görsel tabanlı görünüyor (metin katmanı yok). Sayfa bölme ve metadata temizleme yine de çalışır."
+        }</div>`;
+
+      // Gerçek sayfa sayısına göre tıklanabilir sayfa çipleri üret
+      if (info.page_count > 0) {
+        selectedPdfPages = new Set<number>([1]);
+        pdfRangeInput.value = "1";
+        const limit = Math.min(info.page_count, 60);
+        pdfPageGrid.classList.remove("hidden");
+        pdfPageGrid.innerHTML = Array.from({ length: limit }, (_, i) => {
+          const p = i + 1;
+          return `<button type="button" class="pdf-page-chip ${p === 1 ? "selected" : ""}" data-page="${p}">${p}</button>`;
+        }).join("");
+
+        pdfPageGrid.querySelectorAll<HTMLButtonElement>(".pdf-page-chip").forEach((chip) => {
+          chip.addEventListener("click", () => {
+            const p = Number(chip.dataset.page);
+            if (selectedPdfPages.has(p)) {
+              if (selectedPdfPages.size > 1) selectedPdfPages.delete(p);
+            } else {
+              selectedPdfPages.add(p);
+            }
+            chip.classList.toggle("selected", selectedPdfPages.has(p));
+            pdfRangeInput.value = Array.from(selectedPdfPages)
+              .sort((a, b) => a - b)
+              .join(", ");
+          });
+        });
+      }
+    } catch (e) {
+      previewStage.innerHTML = `<div class="preview-pdf-snippet">PDF okunamadı: ${escapeHtml(String(e))}</div>`;
+    }
+    return;
+  }
+
+  if (category === "data") {
+    previewStage.innerHTML = `
+      <div class="preview-stage-head">
+        <span>Tablo Önizleme · ${escapeHtml(file.name)}</span>
+        <span>Yükleniyor...</span>
+      </div>`;
+    if (!isTauri) return;
+    try {
+      const b64 = arrayBufferToBase64(await file.arrayBuffer());
+      const res = await invoke<DataPreviewResponse>("preview_data_bytes_cmd", {
+        fileName: file.name,
+        dataBase64: b64,
+      });
+      const headerRow = res.rows[0] || [];
+      const bodyRows = res.rows.slice(1);
+      const thead = headerRow.map((c) => `<th>${escapeHtml(c)}</th>`).join("");
+      const tbody = bodyRows
+        .map((r) => `<tr>${r.map((c) => `<td>${escapeHtml(c)}</td>`).join("")}</tr>`)
+        .join("");
+      previewStage.innerHTML = `
+        <div class="preview-stage-head">
+          <span>Tablo Önizleme (İlk ${res.rows.length} / ${res.total_rows} satır)</span>
+          <span>${formatBytes(file.size)}</span>
+        </div>
+        <div class="preview-table-wrap">
+          <table class="preview-table">
+            <thead><tr>${thead}</tr></thead>
+            <tbody>${tbody}</tbody>
+          </table>
+        </div>`;
+    } catch (e) {
+      previewStage.innerHTML = `<div class="preview-pdf-snippet">Tablo okunamadı: ${escapeHtml(String(e))}</div>`;
+    }
+  }
 }
 
 function setWorkspaceBusy(busy: boolean, statusText: string) {
@@ -399,14 +793,20 @@ function setWorkspaceBusy(busy: boolean, statusText: string) {
 
 function renderSelectedWorkspace() {
   revokePreviewUrls();
+  latestResult = null;
+  renderResultStage();
 
   if (selectedFiles.length === 0) {
     workspaceCard.classList.add("hidden");
+    previewStage.classList.add("hidden");
     return;
   }
 
   workspaceCard.classList.remove("hidden");
-  const primaryCategory = detectCategory(selectedFiles[0].name);
+  renderPresets();
+
+  const primaryFile = selectedFiles[0];
+  const primaryCategory = detectCategory(primaryFile.name);
   categoryPill.textContent =
     primaryCategory === "pdf"
       ? t("catPdf")
@@ -422,17 +822,11 @@ function renderSelectedWorkspace() {
   selectedList.innerHTML = selectedFiles
     .map((f, idx) => {
       const ext = (f.name.split(".").pop() || "FILE").toUpperCase();
-      let thumbHtml = `<span class="ext-tag">${ext}</span>`;
-      if (f.type.startsWith("image/")) {
-        const url = URL.createObjectURL(f);
-        previewUrls.push(url);
-        thumbHtml = `<img class="file-thumb" src="${url}" alt="" />`;
-      }
       return `
         <li>
           <div class="selected-info">
-            ${thumbHtml}
-            <span class="file-name">${f.name}</span>
+            <span class="ext-tag">${escapeHtml(ext)}</span>
+            <span class="file-name">${escapeHtml(f.name)}</span>
           </div>
           <div style="display:flex;align-items:center;gap:10px;">
             <span class="selected-size">${formatBytes(f.size)}</span>
@@ -449,11 +843,13 @@ function renderSelectedWorkspace() {
     });
   });
 
+  renderLargePreview(primaryFile, primaryCategory);
+
   imageControls.classList.toggle("hidden", primaryCategory !== "image");
   pdfControls.classList.toggle("hidden", primaryCategory !== "pdf");
 
   workspaceTargets.innerHTML = "";
-  workspaceStatus.textContent = t("statusReadyClick");
+  workspaceStatus.textContent = "İşlem seç (önce önizleme açılır, otomatik inmez)";
 
   if (primaryCategory === "pdf") {
     targetsHeading.textContent = t("pdfToolsHeading");
@@ -482,7 +878,7 @@ function renderSelectedWorkspace() {
 
   if (primaryCategory === "data") {
     targetsHeading.textContent = t("dataToolsHeading");
-    const firstExt = selectedFiles[0].name.split(".").pop()?.toLowerCase() || "";
+    const firstExt = primaryFile.name.split(".").pop()?.toLowerCase() || "";
     const targets = ["xlsx", "csv", "json"].filter((item) => item !== firstExt);
     targets.forEach((ext) => {
       const btn = document.createElement("button");
@@ -503,7 +899,7 @@ function renderSelectedWorkspace() {
     workspaceTargets.appendChild(mergeBtn);
   }
 
-  ["png", "jpg", "webp", "pdf", "ico", "bmp"].forEach((ext) => {
+  ["jpg", "png", "webp", "pdf", "ico", "bmp"].forEach((ext) => {
     const btn = document.createElement("button");
     btn.className = "format-action";
     btn.textContent = `.${ext}`;
@@ -512,7 +908,7 @@ function renderSelectedWorkspace() {
   });
 }
 
-// Dönüşüm Komutları
+// Dönüşüm Komutları (Hepsi önce Önizleme açar; kullanıcı Kaydet'e basınca kaydeder)
 async function runDataBatchConvert(targetExt: string) {
   if (!isTauri) {
     showToast(t("toastTauriOnly"));
@@ -527,7 +923,7 @@ async function runDataBatchConvert(targetExt: string) {
         dataBase64: b64,
         targetExt,
       });
-      pushResultToHistory(file.name, res);
+      setConvertedPreview(file.name, res);
     }
     setWorkspaceBusy(false, `${t("statusDone")} (${selectedFiles.length})`);
   } catch (err) {
@@ -551,7 +947,7 @@ async function runPdfMerge() {
       outputName: `shiftmorph_${selectedFiles.length}_pdf.pdf`,
       stripMetadata: exifToggle.checked,
     });
-    pushResultToHistory(`${selectedFiles.length} PDF`, res);
+    setConvertedPreview(`${selectedFiles.length} PDF`, res);
     setWorkspaceBusy(false, `${t("statusDone")} (${res.elapsed_ms} ms)`);
   } catch (err) {
     setWorkspaceBusy(false, String(err));
@@ -574,7 +970,7 @@ async function runPdfSplit() {
       pageRange: range,
       stripMetadata: exifToggle.checked,
     });
-    pushResultToHistory(file.name, res);
+    setConvertedPreview(file.name, res);
     setWorkspaceBusy(false, `${t("statusDone")} (${res.elapsed_ms} ms)`);
   } catch (err) {
     setWorkspaceBusy(false, String(err));
@@ -594,7 +990,7 @@ async function runPdfText() {
       fileName: file.name,
       dataBase64: b64,
     });
-    pushResultToHistory(file.name, res);
+    setConvertedPreview(file.name, res);
     setWorkspaceBusy(false, res.note || `${t("statusDone")} (${res.elapsed_ms} ms)`);
   } catch (err) {
     setWorkspaceBusy(false, String(err));
@@ -614,7 +1010,7 @@ async function runPdfClean() {
       fileName: file.name,
       dataBase64: b64,
     });
-    pushResultToHistory(file.name, res);
+    setConvertedPreview(file.name, res);
     setWorkspaceBusy(false, `${t("statusDone")} (${res.elapsed_ms} ms)`);
   } catch (err) {
     setWorkspaceBusy(false, String(err));
@@ -638,7 +1034,7 @@ async function runMergeImagesToPdf() {
       quality: selectedQuality.value,
       maxKb: selectedSize.kb,
     });
-    pushResultToHistory(`${selectedFiles.length} IMG`, res);
+    setConvertedPreview(`${selectedFiles.length} IMG`, res);
     setWorkspaceBusy(false, `${t("statusDone")} (${res.elapsed_ms} ms)`);
   } catch (err) {
     setWorkspaceBusy(false, String(err));
@@ -646,37 +1042,22 @@ async function runMergeImagesToPdf() {
 }
 
 async function runImageBatchConvert(targetExt: string) {
+  if (!isTauri) {
+    showToast(t("toastTauriOnly"));
+    return;
+  }
   setWorkspaceBusy(true, t("statusConverting"));
   try {
     for (const file of selectedFiles) {
-      if (isTauri) {
-        const b64 = arrayBufferToBase64(await file.arrayBuffer());
-        const res = await invoke<ConvertBytesResponse>("convert_image_bytes_cmd", {
-          fileName: file.name,
-          dataBase64: b64,
-          targetExt,
-          quality: selectedQuality.value,
-          maxKb: selectedSize.kb,
-        });
-        pushResultToHistory(file.name, res);
-      } else {
-        if (targetExt === "pdf") {
-          setWorkspaceBusy(false, t("toastTauriOnly"));
-          return;
-        }
-        const res = await convertInBrowserFallback(file, targetExt, selectedQuality.value);
-        const url = URL.createObjectURL(res.blob);
-        triggerDownload(url, res.outName);
-        historyEntries.unshift({
-          from: file.name,
-          to: res.outName,
-          ms: res.ms,
-          sizeNote: formatBytes(res.blob.size),
-          downloadUrl: url,
-        });
-        renderHistory();
-        showToast(`${res.outName} (${res.ms} ms)`);
-      }
+      const b64 = arrayBufferToBase64(await file.arrayBuffer());
+      const res = await invoke<ConvertBytesResponse>("convert_image_bytes_cmd", {
+        fileName: file.name,
+        dataBase64: b64,
+        targetExt,
+        quality: selectedQuality.value,
+        maxKb: selectedSize.kb,
+      });
+      setConvertedPreview(file.name, res);
     }
     setWorkspaceBusy(false, `${t("statusDone")} (${selectedFiles.length})`);
   } catch (err) {
@@ -701,11 +1082,13 @@ function renderHistory() {
     .map(
       (item, idx) => `
       <li>
-        <span class="log-path">${item.from} &rarr; <strong>${item.to}</strong></span>
+        <span class="log-path">${escapeHtml(item.from)} &rarr; <strong>${escapeHtml(item.to)}</strong>${
+          item.savedDisplayPath ? `<br/><small>${escapeHtml(item.savedDisplayPath)}</small>` : ""
+        }</span>
         <span class="log-meta">
-          <span>${item.sizeNote} · ${item.ms} ms</span>
-          ${item.downloadUrl ? `<button class="mini-btn dl-again" data-idx="${idx}">${t("btnDownload")}</button>` : ""}
-          ${item.diskPath ? `<button class="mini-btn undo-disk" data-idx="${idx}">${t("btnUndo")}</button>` : ""}
+          <span>${escapeHtml(item.sizeNote)} · ${item.ms} ms</span>
+          ${item.savedUri || item.diskPath ? `<button class="mini-btn open-saved" data-idx="${idx}">Aç</button>` : ""}
+          ${item.savedUri && androidBridge ? `<button class="mini-btn share-saved" data-idx="${idx}">Paylaş</button>` : ""}
         </span>
       </li>`
     )
@@ -714,25 +1097,23 @@ function renderHistory() {
   recentEl.innerHTML = html;
   historyEl.innerHTML = html;
 
-  document.querySelectorAll<HTMLButtonElement>(".dl-again").forEach((btn) => {
-    btn.addEventListener("click", () => {
+  document.querySelectorAll<HTMLButtonElement>(".open-saved").forEach((btn) => {
+    btn.addEventListener("click", async () => {
       const entry = historyEntries[Number(btn.dataset.idx)];
-      if (entry?.downloadUrl) triggerDownload(entry.downloadUrl, entry.to);
+      if (!entry) return;
+      if (androidBridge && entry.savedUri) {
+        androidBridge.openUri(entry.savedUri, entry.savedMime || "*/*");
+      } else if (isTauri && entry.diskPath) {
+        await invoke("open_path_desktop", { path: entry.diskPath, revealFolder: false }).catch(() => {});
+      }
     });
   });
 
-  document.querySelectorAll<HTMLButtonElement>(".undo-disk").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const i = Number(btn.dataset.idx);
-      const entry = historyEntries[i];
-      if (!entry?.diskPath) return;
-      try {
-        await invoke("delete_output_file", { path: entry.diskPath });
-        historyEntries.splice(i, 1);
-        renderHistory();
-        showToast(t("toastUndoDone"));
-      } catch (e) {
-        showToast(String(e));
+  document.querySelectorAll<HTMLButtonElement>(".share-saved").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const entry = historyEntries[Number(btn.dataset.idx)];
+      if (androidBridge && entry?.savedUri) {
+        androidBridge.shareUri(entry.savedUri, entry.savedMime || "*/*");
       }
     });
   });
@@ -852,20 +1233,28 @@ clearHistoryBtn.addEventListener("click", () => {
   renderHistory();
 });
 
-// Akıllı Yüzer Menü & Android Alt Paneli
+// Akıllı Yüzer Menü & Şeffaf Android Alt Paneli
 function closeQuickMenu() {
   overlay.classList.add("hidden");
+  qmResultActions.classList.add("hidden");
   activeTargets = [];
+  if (isShareSheetOnly && androidBridge) {
+    androidBridge.finishShare();
+  }
 }
 
 async function openQuickMenu(mode: "windows" | "android", fileLabel?: string) {
   const activeName =
     fileLabel ||
     (launchDiskPath ? launchDiskPath.split(/[\\/]/).pop() || launchDiskPath : null) ||
-    selectedFiles[0]?.name ||
-    "report_2026.xlsx";
+    selectedFiles[0]?.name;
+
+  if (!activeName) return;
 
   overlay.classList.remove("hidden", "bottom-sheet");
+  qmResultActions.classList.add("hidden");
+  qmResultActions.innerHTML = "";
+
   if (mode === "android") {
     overlay.classList.add("bottom-sheet");
     qmMode.textContent = t("qmAndroidMode");
@@ -894,7 +1283,7 @@ async function openQuickMenu(mode: "windows" | "android", fileLabel?: string) {
       ? ["xlsx", "csv", "json"]
       : cat === "pdf"
       ? ["txt", "clean-meta", "split"]
-      : ["png", "jpg", "webp", "pdf", "ico", "bmp"];
+      : ["jpg", "png", "webp", "pdf", "ico", "bmp"];
 
   if (isTauri) {
     try {
@@ -911,7 +1300,7 @@ async function openQuickMenu(mode: "windows" | "android", fileLabel?: string) {
     const btn = document.createElement("button");
     btn.className = "target-btn";
     const label = target === "clean-meta" ? "meta-0" : target === "split" ? "split" : `.${target}`;
-    btn.innerHTML = `<span>${label}</span><span class="target-idx">${idx + 1}</span>`;
+    btn.innerHTML = `<span>${label}</span><span class="target-idx desktop-only">${idx + 1}</span>`;
     btn.addEventListener("click", () => runQuickMenuAction(activeName, target));
     qmTargets.appendChild(btn);
   });
@@ -934,13 +1323,12 @@ async function runQuickMenuAction(activeName: string, target: string) {
         to: res.file_name,
         ms: res.elapsed_ms,
         sizeNote: "Local",
+        savedDisplayPath: res.output_path,
         diskPath: res.output_path,
       });
       renderHistory();
-      showToast(`${res.file_name}`, t("btnUndo"), async () => {
-        await invoke("delete_output_file", { path: res.output_path }).catch(() => {});
-        historyEntries.shift();
-        renderHistory();
+      showToast(`${res.file_name}`, "Aç", () => {
+        invoke("open_path_desktop", { path: res.output_path, revealFolder: false }).catch(() => {});
       });
     } catch (err) {
       qmStatus.textContent = String(err);
@@ -949,7 +1337,7 @@ async function runQuickMenuAction(activeName: string, target: string) {
   }
 
   if (selectedFiles.length > 0) {
-    closeQuickMenu();
+    qmStatus.textContent = t("statusConverting");
     const cat = detectCategory(selectedFiles[0].name);
     if (cat === "data") await runDataBatchConvert(target);
     else if (cat === "pdf") {
@@ -961,38 +1349,49 @@ async function runQuickMenuAction(activeName: string, target: string) {
     } else {
       await runImageBatchConvert(target);
     }
+
+    if (latestResult) {
+      qmStatus.textContent = `Hazır: ${latestResult.fileName} (${formatBytes(latestResult.outputBytes)})`;
+      qmStatus.classList.add("done");
+      renderQuickMenuResultActions();
+    }
     return;
   }
 
-  const baseName = activeName.replace(/\.[^.]+$/, "");
-  const elapsed = Math.floor(Math.random() * 19) + 6;
-  qmStatus.textContent = `${baseName}.${target} (${elapsed} ms)`;
-  qmStatus.classList.add("done");
+  closeQuickMenu();
 }
 
-// GERÇEK ANDROID PAYLAŞ (SHARE) ALICISI: Kotlin köprüsünden gelen dosyaları yakalar
-function consumeAndroidSharedFiles() {
-  const payload = window.__SHIFTMORPH_PENDING_SHARE__;
-  if (!payload || payload.length === 0) return;
+// GERÇEK ANDROID PAYLAŞ (SHARE) ALICISI: Dosyayı önbellekten Rust ile okur ve doğrudan Alt Panel'de açar
+async function consumeAndroidSharedFiles() {
+  if (!androidBridge) return;
+  try {
+    const raw = androidBridge.consumePendingShares();
+    const list: SharedAndroidFileRef[] = JSON.parse(raw || "[]");
+    if (!list || list.length === 0) return;
 
-  window.__SHIFTMORPH_PENDING_SHARE__ = undefined;
-  const incoming: File[] = payload.map((item) => {
-    const blob = base64ToBlob(item.base64, item.mime || "application/octet-stream");
-    return new File([blob], item.name || "shared_file", { type: blob.type });
-  });
+    const incoming: File[] = [];
+    for (const item of list) {
+      const b64 = await invoke<string>("read_cached_share_file", { path: item.path });
+      const blob = base64ToBlob(b64, item.mime || "application/octet-stream");
+      incoming.push(new File([blob], item.name || "shared_file", { type: blob.type }));
+    }
 
-  if (incoming.length > 0) {
-    selectedFiles = incoming;
-    renderSelectedWorkspace();
-    showToast(t("toastSharedReceived"));
-    openQuickMenu("android", incoming[0].name);
+    if (incoming.length > 0) {
+      selectedFiles = incoming;
+      if (!isShareSheetOnly) {
+        renderSelectedWorkspace();
+      }
+      await openQuickMenu("android", incoming[0].name);
+    }
+  } catch (err) {
+    showToast(`Paylaşılan dosya alınamadı: ${String(err)}`);
   }
 }
 
-window.addEventListener("shiftmorph-share", consumeAndroidSharedFiles);
+window.addEventListener("shiftmorph-share", () => {
+  consumeAndroidSharedFiles();
+});
 
-document.getElementById("sim-win-btn")?.addEventListener("click", () => openQuickMenu("windows"));
-document.getElementById("sim-android-btn")?.addEventListener("click", () => openQuickMenu("android"));
 document.getElementById("qm-close")?.addEventListener("click", closeQuickMenu);
 overlay.addEventListener("click", (e) => {
   if (e.target === overlay) closeQuickMenu();
@@ -1012,7 +1411,7 @@ window.addEventListener("keydown", (e) => {
 
 // Ayarlar -> Windows HKCU Sağ Tık ve Sistem Tepsisi
 shiftToggle.addEventListener("change", async () => {
-  if (!isTauri) return;
+  if (!isTauri || currentPlatform !== "windows") return;
   try {
     const msg = await invoke<string>("set_windows_context_menu", {
       enabled: true,
@@ -1026,17 +1425,18 @@ shiftToggle.addEventListener("change", async () => {
 });
 
 trayToggle.addEventListener("change", async () => {
-  if (!isTauri) return;
+  if (!isTauri || currentPlatform !== "windows") return;
   await invoke("set_tray_hide_mode", { enabled: trayToggle.checked }).catch(() => {});
 });
 
 // Başlatma sırası
+initPlatform();
 initLanguageSelectors();
 renderPresets();
 renderHistory();
 consumeAndroidSharedFiles();
 
-if (isTauri) {
+if (isTauri && !isShareSheetOnly) {
   invoke<string | null>("get_launch_file")
     .then((path: string | null) => {
       if (path) {

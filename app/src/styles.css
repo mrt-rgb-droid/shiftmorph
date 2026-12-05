@@ -1179,3 +1179,189 @@ kbd {
   right: auto;
   left: 18px;
 }
+/* Platform bazlı arayüz ayrımı */
+:root[data-platform="android"] .desktop-only,
+:root[data-platform="ios"] .desktop-only {
+  display: none !important;
+}
+
+:root[data-platform="windows"] .mobile-only,
+:root[data-platform="macos"] .mobile-only,
+:root[data-platform="linux"] .mobile-only {
+  display: none !important;
+}
+
+/* Şeffaf Android Paylaş Alt Paneli Modu */
+body.share-sheet-only {
+  background: transparent !important;
+}
+body.share-sheet-only .app-frame {
+  display: none !important;
+}
+body.share-sheet-only .overlay {
+  background: transparent !important;
+}
+
+/* Büyük Etkileşimli Önizleme Alanı */
+.preview-stage {
+  margin: 12px 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-elevated);
+  overflow: hidden;
+}
+
+.preview-stage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.preview-img-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: repeating-conic-gradient(rgba(128,128,128,0.08) 0% 25%, transparent 0% 50%) 50% / 16px 16px;
+  padding: 10px;
+  max-height: 52vh;
+  overflow: hidden;
+}
+
+.preview-img-wrap img {
+  max-width: 100%;
+  max-height: 48vh;
+  object-fit: contain;
+  border-radius: 6px;
+}
+
+.preview-pdf-snippet {
+  padding: 12px;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  max-height: 210px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.preview-table-wrap {
+  max-height: 260px;
+  overflow: auto;
+}
+
+.preview-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.76rem;
+}
+
+.preview-table th,
+.preview-table td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.preview-table th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* PDF Tıklanabilir Sayfa Seçici */
+.pdf-page-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.pdf-page-chip {
+  min-width: 34px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+
+.pdf-page-chip.selected {
+  background: var(--signal);
+  border-color: var(--signal);
+  color: #fff;
+  font-weight: 600;
+}
+
+/* Dönüştürme Sonuç Kartı (Kaydet / Yer Seç / Aç / Paylaş) */
+.result-stage {
+  margin-top: 14px;
+  border: 1px solid var(--ok);
+  border-radius: 12px;
+  background: var(--surface-elevated);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.result-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.result-title {
+  font-size: 0.88rem;
+  font-weight: 650;
+  color: var(--text);
+  word-break: break-all;
+}
+
+.result-diff {
+  font-size: 0.76rem;
+  color: var(--ok);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.result-compare-tabs {
+  display: flex;
+  gap: 6px;
+}
+
+.result-saved-path {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 10px;
+  word-break: break-all;
+}
+
+.result-actions,
+.qm-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}

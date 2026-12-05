@@ -287,6 +287,30 @@ fn write_json_bytes(rows: &[Vec<String>]) -> MorphResult<Vec<u8>> {
         .map_err(|e| MorphError::InvalidInput(format!("JSON üretilemedi: {e}")))
 }
 
+/// Önizleme için veri dosyasının toplam satır sayısını ve ilk `max_rows` satırını döndürür
+pub fn preview_data_rows(
+    input_bytes: &[u8],
+    source_ext: &str,
+    max_rows: usize,
+) -> MorphResult<(usize, Vec<Vec<String>>)> {
+    if input_bytes.len() > MAX_DATA_BYTES {
+        return Err(MorphError::InvalidInput(
+            "Veri dosyası 64 MB güvenlik sınırını aşıyor.".into(),
+        ));
+    }
+
+    let src = DataFormat::parse(source_ext)?;
+    let rows = match src {
+        DataFormat::Csv => parse_csv_bytes(input_bytes)?,
+        DataFormat::Xlsx => parse_xlsx_bytes(input_bytes)?,
+        DataFormat::Json => parse_json_bytes(input_bytes)?,
+    };
+
+    let total = rows.len();
+    let preview = rows.into_iter().take(max_rows.max(1)).collect();
+    Ok((total, preview))
+}
+
 /// RAM içinde CSV / XLSX / JSON arası dönüşüm yapar
 pub fn convert_data_bytes(
     input_bytes: &[u8],

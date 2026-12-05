@@ -20,7 +20,7 @@
           </svg>
           <div class="brand-stack">
             <span class="brand-name">ShiftMorph</span>
-            <span class="brand-version">v1.0</span>
+            <span class="brand-version">v0.2.0</span>
           </div>
           <span class="status-pill">
             <span class="status-dot"></span>
@@ -55,7 +55,7 @@
         </div>
 
         <div class="onboarding-grid">
-          <label class="onboard-item">
+          <label class="onboard-item desktop-only">
             <input type="checkbox" id="onboard-shift" class="switch" checked />
             <div>
               <strong data-i18n="onboardShiftTitle">Sadece Shift + Sağ Tık</strong>
@@ -72,7 +72,7 @@
         </div>
 
         <div class="onboarding-foot">
-          <span class="hint" data-i18n="onboardAndroidHint">Android'de Galeri veya Dosyalar → Paylaş menüsüne otomatik eklenir.</span>
+          <span class="hint mobile-only" data-i18n="onboardAndroidHint">Android'de Galeri veya Dosyalar → Paylaş menüsüne otomatik eklenir.</span>
           <button id="onboarding-done" class="btn btn-primary btn-sm" data-i18n="onboardStartBtn">Tercihleri Kaydet &amp; Başla</button>
         </div>
       </section>
@@ -133,15 +133,7 @@
             </button>
             <button id="paste-btn" class="btn btn-secondary">
               <span data-i18n="btnPaste">Panodan Al</span>
-              <kbd>Ctrl+V</kbd>
-            </button>
-            <button id="sim-win-btn" class="btn btn-ghost">
-              <span data-i18n="btnWinMenu">Yüzer Menü</span>
-              <kbd>Win</kbd>
-            </button>
-            <button id="sim-android-btn" class="btn btn-ghost">
-              <span data-i18n="btnAndroidSheet">Alt Panel</span>
-              <kbd>Android</kbd>
+              <kbd class="desktop-only">Ctrl+V</kbd>
             </button>
           </div>
         </section>
@@ -164,6 +156,9 @@
           </div>
 
           <ul id="selected-list" class="selected-list"></ul>
+
+          <!-- BÜYÜK ETKİLEŞİMLİ ÖNİZLEME ALANI -->
+          <div id="preview-stage" class="preview-stage hidden"></div>
 
           <!-- GÖRSEL HAZIR PROFİLLER -->
           <div id="image-controls" class="preset-stack">
@@ -202,16 +197,20 @@
                   <button type="button" class="mini-chip" data-range="1-3">1–3</button>
                 </div>
               </div>
+              <div id="pdf-page-grid" class="pdf-page-grid hidden"></div>
             </div>
           </div>
 
           <div class="target-zone">
             <div class="section-head">
               <h2 id="targets-heading" data-i18n="targetFormatHeading">Hedef Format</h2>
-              <span id="workspace-status" class="hint" data-i18n="statusReadyClick">Tek tıkla çalıştır</span>
+              <span id="workspace-status" class="hint" data-i18n="statusReadyClick">Önizleme için format seç</span>
             </div>
             <div id="workspace-targets" class="target-strip"></div>
           </div>
+
+          <!-- DÖNÜŞTÜRME SONUÇ ÖNİZLEME & KAYDET / AÇ / PAYLAŞ -->
+          <div id="result-stage" class="result-stage hidden"></div>
         </section>
 
         <!-- SON İŞLEMLER -->
@@ -263,40 +262,12 @@
             </div>
             <span class="state-badge active" data-i18n="pkgActive">Aktif</span>
           </div>
-          <div class="spec-row">
+          <div class="spec-row desktop-only">
             <div>
               <div class="spec-title">Browser Extension (MV3)</div>
               <div class="spec-desc">Right-Click Convert &amp; Download via Native Messaging</div>
             </div>
             <span class="state-badge active" data-i18n="pkgReady">Hazır</span>
-          </div>
-        </section>
-
-        <section class="section-block">
-          <div class="section-head">
-            <h2 data-i18n="pkgOptionalTitle">İsteğe Bağlı Çevrimdışı Paketler</h2>
-            <span class="hint" data-i18n="pkgOptionalHint">SHA-256 doğrulamalı modüller</span>
-          </div>
-          <div class="spec-row">
-            <div>
-              <div class="spec-title">Office Pack (LibreOffice Headless)</div>
-              <div class="spec-desc">DOCX / XLSX / PPTX &rarr; PDF + Metric-compatible fonts</div>
-            </div>
-            <span class="state-badge">v1.5</span>
-          </div>
-          <div class="spec-row">
-            <div>
-              <div class="spec-title">Local ONNX OCR &amp; AI Table</div>
-              <div class="spec-desc">Scanned PDF &rarr; Searchable DOCX / XLSX</div>
-            </div>
-            <span class="state-badge">v1.5</span>
-          </div>
-          <div class="spec-row">
-            <div>
-              <div class="spec-title">Encrypted LAN Bridge</div>
-              <div class="spec-desc">QR/PIN paired TLS transfer between Phone &amp; PC</div>
-            </div>
-            <span class="state-badge">v1.5</span>
           </div>
         </section>
       </main>
@@ -306,7 +277,7 @@
         <section class="section-block">
           <div class="section-head">
             <h2 data-i18n="setSysTitle">Sistem Entegrasyonu</h2>
-            <span id="reg-feedback" class="hint" data-i18n="setSysHint">Yönetici (UAC) izni gerektirmez</span>
+            <span id="reg-feedback" class="hint desktop-only" data-i18n="setSysHint">Yönetici (UAC) izni gerektirmez</span>
           </div>
           <div class="setting-row">
             <div>
@@ -315,14 +286,14 @@
             </div>
             <select id="settings-lang-select" class="lang-select wide"></select>
           </div>
-          <label class="setting-row">
+          <label class="setting-row desktop-only">
             <div>
               <div class="spec-title" data-i18n="setShiftTitle">Sadece Shift + Sağ Tık ile göster</div>
               <div class="spec-desc" data-i18n="setShiftDesc">Windows normal sağ tık menüsünü temiz tutar (HKCU kayıt defteri).</div>
             </div>
             <input type="checkbox" id="opt-shift" class="switch" checked />
           </label>
-          <label class="setting-row">
+          <label class="setting-row desktop-only">
             <div>
               <div class="spec-title" data-i18n="setTrayTitle">Sistem tepsisinde hazır bekle</div>
               <div class="spec-desc" data-i18n="setTrayDesc">Pencere kapatıldığında tepside sessizce bekler (0.1 sn açılış).</div>
@@ -342,13 +313,6 @@
               <div class="spec-desc" data-i18n="setExifDesc">Görsel ve PDF çıktılarından cihaz, konum ve yazar izlerini otomatik kazır.</div>
             </div>
             <input type="checkbox" id="opt-exif" class="switch" checked />
-          </label>
-          <label class="setting-row">
-            <div>
-              <div class="spec-title" data-i18n="setSafeTitle">Dosya çakışma koruması</div>
-              <div class="spec-desc" data-i18n="setSafeDesc">Mevcut dosyanın üzerine yazmaz, otomatik olarak (1) ekler.</div>
-            </div>
-            <input type="checkbox" id="opt-safe" class="switch" checked />
           </label>
         </section>
       </main>
@@ -373,10 +337,11 @@
 
         <div id="qm-preset-summary" class="qm-preset-summary"></div>
         <div id="qm-targets" class="qm-targets"></div>
+        <div id="qm-result-actions" class="qm-result-actions hidden"></div>
 
         <div class="qm-footer">
           <span id="qm-status" class="qm-status"></span>
-          <span class="qm-keys"><kbd>1–6</kbd> · <kbd>ESC</kbd> <span data-i18n="qmKeysHint">seç · kapat</span></span>
+          <span class="qm-keys desktop-only"><kbd>1–6</kbd> · <kbd>ESC</kbd> <span data-i18n="qmKeysHint">seç · kapat</span></span>
         </div>
       </div>
     </div>
